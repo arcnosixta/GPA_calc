@@ -129,9 +129,9 @@ test("заполненный профиль открывает учебное с
   }
 });
 
-test("этапы README сохранены: предварительный экран геймификации остаётся после чатов", () => {
+test("геймификация доступна сейчас, будущие чаты и соревнования сохраняют свои этапы", () => {
   const afterMvp = ["progress", "goals", "simulator", "chats", "groupChat", "subjectChat", "moderation"];
-  const afterChats = ["gamification", "competitions", "challenge", "achievements", "leaderboard", "competitionManagement"];
+  const afterChats = ["competitions", "challenge", "achievements", "leaderboard", "competitionManagement"];
   for (const [id, route] of Object.entries(siteRoutes)) {
     const phase = afterMvp.includes(id) ? "after-mvp" : afterChats.includes(id) ? "after-chats" : "mvp";
     assert.equal(route.phase, phase, id);
