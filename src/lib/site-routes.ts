@@ -40,7 +40,7 @@ export const siteRoutes = {
   groupChat: { path: "/chats/group", title: "Чат группы", summary: "Макет общего пространства учебной группы.", phase: "after-mvp", owner: "akylbek", section: "community" },
   subjectChat: { path: "/chats/subject", title: "Чат предмета", summary: "Макет обсуждения учебного предмета.", phase: "after-mvp", owner: "akylbek", section: "community" },
   moderation: { path: "/management/moderation", title: "Модерация", summary: "Жалобы и инструменты модерации общения.", phase: "after-mvp", owner: "koishyman", section: "management" },
-  gamification: { path: "/gamification", title: "Геймификация", summary: "Учебное задание, достижения и рейтинг на одном экране.", phase: "after-chats", owner: "kural", section: "community" },
+  gamification: { path: "/gamification", title: "Геймификация", summary: "Рейтинги GPA, достижения и викторина для двух игроков.", phase: "mvp", owner: "kural", section: "community" },
   competitions: { path: "/competitions", title: "Соревнования", summary: "Добровольные учебные задания и правила участия.", phase: "after-chats", owner: "akylbek", section: "community" },
   challenge: { path: "/competitions/challenge", title: "Учебное задание", summary: "Условия задания и порядок проверки результата.", phase: "after-chats", owner: "akylbek", section: "community" },
   achievements: { path: "/achievements", title: "Достижения", summary: "Личные награды за проверенные учебные результаты.", phase: "after-chats", owner: "akylbek", section: "community" },

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { Icon } from "@/components/ui/icon";
+import { GamificationWorkspace } from "@/components/gamification/gamification-workspace";
+import { isSupabaseMode } from "@/lib/data/mode";
 
 export const metadata: Metadata = { title: "Геймификация" };
 
@@ -12,6 +14,7 @@ const participants = [
 ];
 
 export default function Page() {
+  if (isSupabaseMode) return <GamificationWorkspace />;
   return (
     <div className="space-y-6">
       <PageHeader

@@ -171,6 +171,45 @@ export type Database = {
           },
         ]
       }
+      gamification_gpa_snapshots: {
+        Row: {
+          gpa: number | null
+          graded_credits: number
+          recorded_at: string
+          snapshot_id: number
+          user_id: string
+        }
+        Insert: {
+          gpa?: number | null
+          graded_credits: number
+          recorded_at?: string
+          snapshot_id?: never
+          user_id: string
+        }
+        Update: {
+          gpa?: number | null
+          graded_credits?: number
+          recorded_at?: string
+          snapshot_id?: never
+          user_id?: string
+        }
+        Relationships: []
+      }
+      gamification_ranking_preferences: {
+        Row: {
+          ranking_enabled: boolean
+          user_id: string
+        }
+        Insert: {
+          ranking_enabled?: boolean
+          user_id: string
+        }
+        Update: {
+          ranking_enabled?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
       grade_forecasts: {
         Row: {
           grade: Database["public"]["Enums"]["letter_grade"]
@@ -541,10 +580,19 @@ export type Database = {
         Returns: undefined
       }
       backend_health: { Args: never; Returns: string }
+      gamification_home: { Args: never; Returns: Json }
+      gamification_set_ranking: { Args: { p_enabled: boolean }; Returns: Json }
       grade_from_score: {
         Args: { score: number }
         Returns: Database["public"]["Enums"]["letter_grade"]
       }
+      quiz_answer: {
+        Args: { p_choice: number; p_match_id: string; p_round: number }
+        Returns: Json
+      }
+      quiz_join: { Args: never; Returns: Json }
+      quiz_leave: { Args: never; Returns: Json }
+      quiz_state: { Args: never; Returns: Json }
     }
     Enums: {
       app_role: "student" | "moderator" | "admin"
