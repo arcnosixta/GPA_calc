@@ -10,7 +10,7 @@ const otherGroup = "vt-24-1";
 const assignedPlan = { group_id: assignedGroup, subject_id: "math", semester: 8 };
 const otherPlan = { group_id: otherGroup, subject_id: "networks", semester: 8 };
 const forbiddenPlan = { group_id: otherGroup, subject_id: "systems", semester: 8 };
-const noGrant = /permission denied for (table|relation|function|schema)/i;
+const noGrant = /permission denied for (table|relation|view|function|schema)/i;
 const rowPolicy = /row.level security policy/i;
 
 function jwtClaims(value) {
@@ -137,6 +137,31 @@ describe("ScholarPath RLS через локальные Supabase Auth и Data AP
       await expectDenied(anon.from(table).select("*"), noGrant, `анонимный SELECT ${table}`);
     }
     await expectDenied(setRole({ client: anon }, a.id, "moderator"), noGrant, "анонимный вызов RPC назначения роли");
+  });
+
+  test("Пользовательские токены дают доступ только к своему опыту и не открывают журналы и кошелёк", async () => {
+    await expectDenied(anon.rpc("experience_summary"), noGrant, "анонимное чтение опыта");
+    for (const account of [a, b, moderator, admin]) {
+      const summary = dataOrFail(await account.client.rpc("experience_summary"), "чтение своего опыта");
+      const shop = dataOrFail(await account.client.rpc("shop_home"), "чтение своего кошелька");
+      assert.equal(summary.user_id, account.id);
+      assert.equal(summary.total_xp, summary.quiz_xp + summary.gpa_xp);
+      assert.equal(shop.wallet.xp, summary.total_xp);
+      for (const table of ["gpa_xp_rewards", "quiz_rewards", "quiz_wallets"]) {
+        const { error } = await account.client.schema("private").from(table).select("*");
+        assert.equal(error?.code, "PGRST106", "Схема private закрыта в Data API");
+      }
+    }
+
+    const foreign = dataOrFail(await b.client.rpc("experience_summary"), "B сверяет фактический опыт");
+    assert.equal(foreign.current_gpa, 3);
+    assert.equal(foreign.gpa_xp, 150, "Прогноз A не открывает следующие пороги");
+    assert.deepEqual(foreign.milestones.filter((step) => step.awarded_at).map((step) => step.milestone_key), ["2", "3"]);
+    const ownSummary = dataOrFail(await a.client.rpc("experience_summary"), "A сверяет свои пустые данные");
+    assert.equal(ownSummary.current_gpa, null);
+    assert.equal(ownSummary.total_xp, 0);
+    const impersonation = await a.client.rpc("experience_summary", { user_id: b.id });
+    assert.equal(impersonation.error?.code, "PGRST202", "RPC не принимает владельца опыта от клиента");
   });
 
   test("A сохраняет и перечитывает свои сырые баллы, итог и отдельный прогноз", async () => {

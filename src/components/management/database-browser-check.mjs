@@ -233,8 +233,8 @@ try {
   assert.equal(await evaluate("document.querySelector('tbody').innerText.includes('Чужой предмет')"), false);
   await navigate("/management/groups"); await text("ИС-24");
   assert.equal(await evaluate("document.body.innerText.includes('Добавить запись')"), false);
-  await navigate("/management/users"); await text("Для вашей роли этот раздел недоступен");
-  await role("student"); await navigate("/management"); await text("Для вашей роли этот раздел недоступен");
+  await navigate("/management/users"); await text("Раздел недоступен для этой роли");
+  await role("student"); await navigate("/management"); await text("Раздел недоступен для этой роли");
   await navigate("/management/history"); await text("Математика — зафиксированное название");
   assert.equal(await evaluate("document.body.innerText.includes('База данных · Студент')"), true);
 

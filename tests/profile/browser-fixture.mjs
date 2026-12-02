@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { addUsers, applyFixture, fund, users } from "../gamification/shop-fixture.mjs";
+import { addUsers, applyFixture, fund, pendingFinalRound, users } from "../gamification/shop-fixture.mjs";
 
 export { users };
 export function authUser(id) {
@@ -23,10 +23,12 @@ export async function createProfileFixture({ appPort = 3142, apiPort = 3152 } = 
   await applyFixture(adapter);
   await addUsers(adapter);
   await db.exec("update public.profiles set first_name='Профиль', last_name='Тестовый', group_id='is-24-1'");
-  await fund(adapter, users[0], 500, 75);
+  await fund(adapter, users[0], 470, 0);
+  const duel = await pendingFinalRound(adapter);
+  await db.query("select private.quiz_finish($1)", [duel]);
   const objects = new Map(), signatures = new Map();
-  const flags = { failSave: false, failUpload: false, failImage: false, expireSession: false };
-  const calls = { signed: 0, uploads: 0, reads: [], sets: [] };
+  const flags = { failSave: false, failUpload: false, failImage: false, expireSession: false, failExperience: false, failCalendarWriteResponse: false };
+  const calls = { signed: 0, uploads: 0, reads: [], sets: [], experienceReads: [] };
   let queue = Promise.resolve();
   function serial(action) {
     const pending = queue.then(action);
@@ -45,7 +47,9 @@ export async function createProfileFixture({ appPort = 3142, apiPort = 3152 } = 
   }
   const rpcArgs = {
     shop_home: [], shop_purchase: ["p_item_id", "p_request_id", "p_expected_price_coins"],
-    gamification_home: [], gamification_set_ranking: ["p_enabled"], quiz_state: [], quiz_join: [], quiz_leave: [],
+    experience_summary: [], gamification_home: [], gamification_set_ranking: ["p_enabled"], quiz_state: [], quiz_join: [], quiz_leave: [],
+    sync_group_plan: [], weekly_gradebook_get: ["p_student_subject_id"],
+    weekly_gradebook_save: ["p_student_subject_id", "p_weeks", "p_rk1", "p_rk2", "p_exam"],
     profile_customization_home: [], profile_customization_set: ["p_avatar_media_id", "p_frame_item_id", "p_board_item_id"],
     profile_media_register: ["p_user_id", "p_media_id", "p_original_path", "p_poster_path", "p_format", "p_animated", "p_width", "p_height", "p_frame_count", "p_byte_size"],
     profile_media_discard: ["p_user_id", "p_media_id"],
@@ -103,20 +107,42 @@ export async function createProfileFixture({ appPort = 3142, apiPort = 3152 } = 
       }
       const body = bytes.length ? JSON.parse(bytes) : {};
       const name = url.pathname.split("/").pop();
+      if (url.pathname === "/rest/v1/rpc/calendar_periods_save") {
+        const { rows } = await serial(() => asRole(user, "authenticated", () => db.query(
+          "select to_jsonb(period) as period from public.calendar_periods_save($1,$2,$3) period",
+          [body.p_term_id, body.p_calendar_id, JSON.stringify(body.p_periods)],
+        )));
+        if (flags.failCalendarWriteResponse) { json({ code: "NETWORK", message: "Fixture lost the write response" }, 503); return; }
+        json(rows.map(({ period }) => period)); return;
+      }
       if (url.pathname.includes("/rpc/") && Object.hasOwn(rpcArgs, name)) {
+        if (name === "experience_summary") {
+          calls.experienceReads.push(user);
+          if (flags.failExperience) { json({ message: "Fixture experience unavailable" }, 503); return; }
+        }
         if (name === "profile_customization_set") {
           calls.sets.push(body);
           if (flags.failSave) { json({ message: "Fixture save unavailable" }, 503); return; }
         }
-        const args = rpcArgs[name].map((key) => body[key]);
+        const args = rpcArgs[name].map((key) => key === "p_weeks" ? JSON.stringify(body[key]) : body[key]);
         const value = await serial(() => asRole(user, service ? "service_role" : "authenticated", async () => (await db.query(
           `select public.${name}(${args.map((_, i) => `$${i + 1}`).join(",")}) as result`, args,
         )).rows[0].result));
         json(value); return;
       }
-      if (["profiles", "user_roles", "universities", "programs", "study_groups"].includes(name) && request.method === "GET") {
-        const rows = await serial(() => asRole(user, "authenticated", async () => (await db.query(`select * from public.${name}`)).rows));
-        const selected = rows.filter((row) => [...url.searchParams].every(([key, value]) => !value.startsWith("eq.") || String(row[key]) === value.slice(3)));
+      if (["profiles", "user_roles", "universities", "programs", "study_groups", "student_results", "grade_forecasts",
+        "subjects", "semesters", "study_plan_items", "moderator_groups", "academic_calendars", "academic_sources",
+        "calendar_terms"].includes(name) && request.method === "GET") {
+        const select = name === "calendar_terms"
+          ? "select t.*, coalesce((select jsonb_agg(to_jsonb(p)) from public.calendar_periods p where p.term_id=t.id),'[]'::jsonb) as calendar_periods from public.calendar_terms t"
+          : `select * from public.${name}`;
+        const rows = await serial(() => asRole(user, "authenticated", async () => (await db.query(select)).rows));
+        const selected = rows.filter((row) => [...url.searchParams].every(([key, value]) => {
+          if (value.startsWith("eq.")) return String(row[key]) === value.slice(3);
+          if (value.startsWith("in.(")) return value.slice(4, -1).split(",").includes(String(row[key]));
+          if (value === "is.null") return row[key] === null;
+          return true;
+        }));
         json(request.headers.accept?.includes("vnd.pgrst.object") ? selected[0] : selected); return;
       }
       if (name === "profiles" && request.method === "PATCH") {
@@ -133,6 +159,7 @@ export async function createProfileFixture({ appPort = 3142, apiPort = 3152 } = 
   await new Promise((done) => server.listen(apiPort, "127.0.0.1", done));
   return { base, api, db, flags, calls, objects, serial,
     query: (sql, args) => serial(() => db.query(sql, args)),
+    queryAsUser: (user, sql, args) => serial(() => asRole(user, "authenticated", () => db.query(sql, args))),
     async close() { server.closeAllConnections(); await new Promise((done) => server.close(done)); await queue; await db.close(); },
   };
 }

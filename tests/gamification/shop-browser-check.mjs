@@ -7,7 +7,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { addUsers, applyFixture, counts, fund, users, wallet } from "./shop-fixture.mjs";
+import { addUsers, applyFixture, counts, fund, pendingFinalRound, users, wallet } from "./shop-fixture.mjs";
 
 const appPort = 3122, apiPort = 3132, cdpPort = 9252;
 const browserMode = process.env.SHOP_BROWSER_MODE ?? "dev";
@@ -17,7 +17,10 @@ const fixtureDb = { query: (sql, params) => params ? db.query(sql, params) : db.
 await applyFixture(fixtureDb);
 await addUsers(fixtureDb);
 await db.exec("update public.profiles set first_name='Покупатель', last_name='Тестовый', group_id='is-24-1'");
-await fund(fixtureDb, users[0], 400, 75);
+await fund(fixtureDb, users[0], 370, 0);
+const priorDuel = await pendingFinalRound(fixtureDb);
+await db.query("select private.quiz_finish($1)", [priorDuel]);
+await fund(fixtureDb, users[1], 0, 20);
 let owner = users[0], losePurchase = false, stallPurchase = false, failHome = false, slowHome = false;
 let heartbeatCount = 0;
 const purchases = [];
@@ -42,7 +45,7 @@ function authUser(id) {
 }
 const rpcArgs = {
   shop_home: [], shop_purchase: ["p_item_id", "p_request_id", "p_expected_price_coins"],
-  gamification_home: [], gamification_set_ranking: ["p_enabled"],
+  experience_summary: [], gamification_home: [], gamification_set_ranking: ["p_enabled"],
   quiz_state: [], quiz_join: [], quiz_leave: [], quiz_answer: ["p_match_id", "p_round", "p_choice"],
 };
 const server = createServer(async (request, response) => {
@@ -177,7 +180,7 @@ try {
   await buy("Рамка «Контур»", 30);
   await text("370 coin");
   assert.equal((await counts(fixtureDb)).shop_purchases, 1);
-  assert.equal((await wallet(fixtureDb)).xp, 75);
+  assert.equal((await wallet(fixtureDb)).xp, 50);
 
   // The server commits, but its response is lost. Reload must reuse that key.
   losePurchase = true;
@@ -232,6 +235,12 @@ try {
   const ongoing = await serial(() => asUser(users[0], async () => (await db.query("select public.quiz_state() as state")).rows[0].state.match));
   assert.equal(ongoing.id, duel.id);
   assert.equal(ongoing.status, "active");
+  // Place the real duel just before finalization; the browser heartbeat completes it.
+  await serial(() => db.query(`update private.quiz_matches set round_number=10,
+    round_starts_at=clock_timestamp()-interval '21 seconds',
+    round_ends_at=clock_timestamp()-interval '1 second' where id=$1`, [duel.id]));
+  await wait("[...document.querySelectorAll('dd')].some(el => el.textContent === '80 XP')");
+  assert.deepEqual(await wallet(fixtureDb), { coins: 175, xp: 80 });
   for (const width of [320, 360, 768, 1024, 1440]) {
     await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))");
@@ -253,14 +262,14 @@ try {
   await text("0 coin");
   await text("Недостаточно coin");
   assert.equal(await evaluate("[...document.querySelectorAll('a')].filter(el=>el.textContent==='Применить в профиле').length"), 0);
-  await fund(fixtureDb, users[2], 100, 12);
+  await fund(fixtureDb, users[2], 100, 0);
   await click("Обновить магазин");
   await text("100 coin");
   await buy("Рамка «Серебро»", 60);
   await text("40 coin");
   await login(users[3]);
   await text("0 coin");
-  await fund(fixtureDb, users[3], 100, 12);
+  await fund(fixtureDb, users[3], 100, 0);
   await click("Обновить магазин");
   await text("100 coin");
   await buy("Рамка «Серебро»", 60);

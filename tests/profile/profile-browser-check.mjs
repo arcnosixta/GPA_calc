@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { createProfileFixture, sessionCookie, users } from "./browser-fixture.mjs";
 
 const fixture = await createProfileFixture();
-const { base, api, query, flags, calls } = fixture;
+const { base, api, query, queryAsUser, flags, calls } = fixture;
 const mode = process.env.PROFILE_BROWSER_MODE ?? "dev";
 let next, browser, serverOutput = "";
 const runtimeErrors = [];
@@ -46,6 +46,7 @@ try {
     await page.goto(base + url);
   }
   const saved = () => page.getByRole("region", { name: "Сохранённый профиль" });
+  const experience = () => page.getByRole("region", { name: "Учебный опыт" });
   async function profileReady() {
     await page.getByRole("button", { name: "Применить оформление", exact: true }).waitFor();
   }
@@ -63,11 +64,18 @@ try {
     await page.getByText("Оформление сохранено", { exact: false }).waitFor();
   }
   await login(users[0], "/gamification?tab=shop");
-  await page.getByRole("tab", { name: "Магазин", exact: true }).click();
+  const shopTab = page.getByRole("tab", { name: "Магазин", exact: true, selected: true });
+  await shopTab.waitFor();
+  await page.reload();
+  await shopTab.waitFor();
+  await experience().getByText("50 XP", { exact: true }).first().waitFor();
+  const refreshedXp = page.waitForResponse((response) => response.url().endsWith("/rpc/experience_summary") && response.ok());
   await buy("Рамка «Контур»", 30);
+  assert.equal((await (await refreshedXp).json()).total_xp, 50);
   await buy("Доска «Тетрадь»", 60);
   await page.goto(base + "/profile");
   await profileReady();
+  await experience().getByText("50 XP", { exact: true }).first().waitFor();
   await page.getByRole("radio", { name: "Рамка «Контур»", exact: false }).check();
   await page.getByRole("radio", { name: "Доска «Тетрадь»", exact: false }).check();
   await apply();
@@ -120,8 +128,8 @@ try {
   await page.getByRole("radio", { name: "Рамка «Контур»", exact: false }).check();
   assert.equal(await page.getByRole("radio", { name: "Рамка «Контур»", exact: false }).isEnabled(), true);
 
-  await page.goto(base + "/gamification?tab=shop");
-  await page.getByRole("tab", { name: "Магазин", exact: true }).click();
+  await page.getByRole("link", { name: "В магазин →", exact: true }).click();
+  await shopTab.waitFor();
   await buy("GIF-аватар", 100);
   await page.goto(base + "/profile"); await profileReady();
   await page.getByLabel("Новое фото", { exact: true }).setInputFiles({ name: "animated.gif", mimeType: "image/gif", buffer: gif });
@@ -171,6 +179,27 @@ try {
   await apply();
   assert.deepEqual(await selection(), { avatar_media_id: null, frame_item_id: null, board_item_id: null });
 
+  const { rows: [personal] } = await queryAsUser(users[0], `insert into public.student_subjects(subject_id,academic_year,semester)
+    values ('math','2026-2027',3) on conflict (student_id,subject_id,academic_year,semester) do nothing returning id`);
+  assert.ok(personal?.id);
+  const weeks = Array.from({ length: 14 }, (_, index) => ({ week_number: index + 1, lecture: 100, practice: 100, srsp: 100 }));
+  await queryAsUser(users[0], "select public.weekly_gradebook_save($1,$2::jsonb,100,100,null)", [personal.id, JSON.stringify(weeks)]);
+  await page.goto(base + "/subjects/" + personal.id + "?year=2026-2027");
+  await page.getByLabel("Сессия · отдельный балл", { exact: true }).fill("100");
+  await page.getByRole("button", { name: "Сохранить недельную ведомость", exact: true }).click();
+  await page.getByText("Недельная ведомость сохранена. Итог перечитан из базы.", { exact: true }).waitFor();
+  await page.goto(base + "/profile");
+  await profileReady();
+  await experience().getByText("550 XP", { exact: true }).waitFor();
+  await experience().getByText("500 XP", { exact: true }).waitFor();
+  flags.failExperience = true;
+  await page.reload();
+  await experience().getByRole("alert").waitFor();
+  assert.equal(await experience().getByText("0 XP", { exact: true }).count(), 0);
+  flags.failExperience = false;
+  await experience().getByRole("button", { name: "Обновить опыт" }).click();
+  await experience().getByText("550 XP", { exact: true }).waitFor();
+
   for (const user of users.slice(1)) {
     await login(user); await profileReady();
     assert.equal(await saved().getByRole("img", { name: /^Аватар:/ }).count(), 0);
@@ -180,6 +209,8 @@ try {
   await page.goto(base + "/gamification");
   await context.clearCookies(); await context.addCookies([sessionCookie(users[1], base)]);
   await page.goBack(); await profileReady();
+  await experience().getByText("20 XP", { exact: true }).first().waitFor();
+  assert.equal(await experience().getByText("550 XP", { exact: true }).count(), 0);
   assert.equal(await page.getByRole("radio", { name: "Рамка «Контур»", exact: false }).count(), 0, "Back navigation must not restore account A inventory into B");
   const foreign = await context.request.get(base + "/api/profile/avatar?mediaId=" + gifMedia, { headers: { "X-Profile-User": users[1] } });
   assert.equal(foreign.status(), 404);
