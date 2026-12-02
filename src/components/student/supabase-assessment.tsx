@@ -1,86 +1,211 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Button, Card, Field, Input, Select } from "@/components/ui";
-import { dataErrorMessage } from "@/lib/data/errors";
+import { dataErrorMessage, SessionExpiredError } from "@/lib/data/errors";
 import type { LetterGrade } from "@/lib/database";
-import { saveAssessment, saveForecast, type StudentResult } from "@/lib/data/student";
-import { assessmentComponentKeys, calculateAssessmentResult, effectiveAssessmentRk, gradeOptions, gradePoints, type SubjectAssessment } from "./integration-adapter";
+import { saveForecast, type StudentResult } from "@/lib/data/student";
+import { readWeeklyAssessment, saveWeeklyAssessment, type WeeklyAssessmentInput, type WeeklyGradebook } from "@/lib/data/weekly-assessments";
+import { calculateWeeklyAssessment, type ScoreSummary, type WeeklyCategory } from "@/lib/weekly-grading";
+import { gradeOptions, gradePoints } from "./integration-adapter";
+import { WeeklyGradeTable } from "./weekly-grade-table";
+import { WeeklyProgress } from "./weekly-progress";
 
-function assessmentScores(result: StudentResult): SubjectAssessment {
-  return {
-    rk1: result.legacy_rk1,
-    rk2: result.legacy_rk2,
-    exam: result.exam,
-    practice_rk1: result.practice_rk1,
-    srsp_rk1: result.srsp_rk1,
-    practice_rk2: result.practice_rk2,
-    srsp_rk2: result.srsp_rk2,
-  };
+function historicalAssessment(result: StudentResult) {
+  return [result.grade, result.final_score, result.rk1, result.rk2, result.exam, result.legacy_rk1, result.legacy_rk2,
+    result.practice_rk1, result.srsp_rk1, result.practice_rk2, result.srsp_rk2].some((value) => value !== null && value !== undefined);
 }
 
-export function SupabaseAssessment({ result, forecast, onSaved }: { result: StudentResult; forecast?: LetterGrade; onSaved: () => Promise<void> }) {
-  const [scores, setScores] = useState<SubjectAssessment>(() => assessmentScores(result));
+export function SupabaseAssessment(props: { result: StudentResult; forecast?: LetterGrade; onSaved: () => Promise<void> }) {
+  return <WeeklyAssessmentEditor key={props.result.id ?? "missing-subject"} {...props} />;
+}
+
+function WeeklyAssessmentEditor({ result, forecast, onSaved }: {
+  result: StudentResult; forecast?: LetterGrade; onSaved: () => Promise<void>;
+}) {
+  const [book, setBook] = useState<WeeklyGradebook | null>(null);
+  const [draft, setDraft] = useState<WeeklyAssessmentInput | null>(null);
+  const [editing, setEditing] = useState(false);
   const [grade, setGrade] = useState<LetterGrade | "">(forecast ?? "");
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const preview = calculateAssessmentResult(scores);
-  const rk = effectiveAssessmentRk(scores);
-  const fieldLabels = {
-    practice_rk1: "Практика · РК1", srsp_rk1: "СРСП · РК1",
-    practice_rk2: "Практика · РК2", srsp_rk2: "СРСП · РК2", exam: "Сессия",
-  };
-  async function save(event: FormEvent<HTMLFormElement>, kind: "assessment" | "forecast") {
-    event.preventDefault();
-    if (busy || !result.id) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      if (kind === "assessment") {
-        const saved = await saveAssessment(result.id, {
-          exam: scores.exam,
-          practice_rk1: scores.practice_rk1 ?? null, srsp_rk1: scores.srsp_rk1 ?? null,
-          practice_rk2: scores.practice_rk2 ?? null, srsp_rk2: scores.srsp_rk2 ?? null,
-        });
-        setScores(assessmentScores(saved));
-      } else await saveForecast(result.id, grade || null);
-      await onSaved();
-      setMessage(kind === "assessment" ? "Баллы сохранены в аккаунте. Итог перечитан из базы." : "Прогноз сохранён отдельно от результатов.");
-    } catch (error) { setError(dataErrorMessage(error)); }
-    finally { setBusy(false); }
+  const alive = useRef(false);
+  const inFlight = useRef(false);
+  const operation = useRef<AbortController | null>(null);
+  const legacy = historicalAssessment(result);
+
+  useEffect(() => {
+    let active = true;
+    alive.current = true;
+    const abort = new AbortController();
+    async function load() {
+      setLoading(true); setError("");
+      try {
+        if (!result.id) throw new Error("Missing personal subject");
+        const loaded = await readWeeklyAssessment(result.id, abort.signal);
+        if (active) { setBook(loaded); setDraft(loaded); setEditing(loaded.enabled || !legacy); }
+      } catch (cause) {
+        if (active) { setBook(null); setDraft(null); setError(dataErrorMessage(cause)); }
+      } finally { if (active) setLoading(false); }
+    }
+    const timer = setTimeout(() => { void load(); }, 0);
+    return () => {
+      active = false; alive.current = false;
+      clearTimeout(timer); abort.abort(); operation.current?.abort();
+    };
+  }, [result.id, legacy, revision]);
+
+  function setWeek(week: number, category: WeeklyCategory, value: number | null) {
+    setDraft((current) => current && { ...current, weeks: current.weeks.map((row) =>
+      row.week_number === week ? { ...row, [category]: value } : row) });
+    setMessage("");
   }
-  return <div className="space-y-6">
-    <Card><form className="space-y-4" onSubmit={(event) => save(event, "assessment")}>
-      <h2 className="text-lg font-semibold">Баллы</h2>
-      <p className="text-sm leading-6 text-muted">Каждый балл — от 0 до 100. РК1 и РК2 рассчитываются как среднее практики и СРСП. Пустое поле означает, что балл ещё не известен; ноль учитывается в расчёте.</p>
-      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-        {([...assessmentComponentKeys, "exam"] as const).map((key) => <Field key={key} htmlFor={key} label={fieldLabels[key]}>
-          <Input id={key} type="number" min={0} max={100} step="any" value={scores[key] ?? ""} onChange={(event) => { setScores({ ...scores, [key]: event.target.value === "" ? null : Number(event.target.value) }); setMessage(""); }} />
-        </Field>)}
-      </fieldset>
-      <div aria-live="polite" className="space-y-3 rounded-lg border border-border p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(["rk1", "rk2"] as const).map((key) => {
-            const legacy = key === "rk1"
-              ? scores.practice_rk1 == null && scores.srsp_rk1 == null && scores.rk1 !== null
-              : scores.practice_rk2 == null && scores.srsp_rk2 == null && scores.rk2 !== null;
-            return <div key={key}><p className="font-semibold">{key === "rk1" ? "Итог РК1" : "Итог РК2"}: {rk[key] === null ? "—" : `${rk[key].toFixed(2)} из 100`}</p>
-              <p className="mt-1 text-xs leading-5 text-muted">{legacy ? "Ранее сохранённый ручной балл. Заполните практику и СРСП для нового расчёта." : "Среднее практики и СРСП; для расчёта нужны оба балла."}</p></div>;
-          })}
+
+  function setStandalone(key: "rk1" | "rk2" | "exam", value: number | null) {
+    setDraft((current) => current && { ...current, [key]: value });
+    setMessage("");
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>, kind: "weekly" | "forecast") {
+    event.preventDefault();
+    if (inFlight.current || loading || !result.id || (kind === "weekly" && (!draft || !editing))) return;
+    inFlight.current = true;
+    const abort = new AbortController();
+    operation.current = abort;
+    setBusy(true); setError(""); setMessage("");
+    let confirmed = false;
+    try {
+      if (kind === "weekly" && draft) {
+        const saved = await saveWeeklyAssessment(result.id, draft, abort.signal);
+        if (!alive.current || abort.signal.aborted) return;
+        setBook(saved); setDraft(saved); setEditing(true);
+      } else {
+        await saveForecast(result.id, grade || null);
+        if (!alive.current || abort.signal.aborted) return;
+      }
+      confirmed = true;
+      await onSaved();
+      if (alive.current) setMessage(kind === "weekly"
+        ? "Недельная ведомость сохранена. Итог перечитан из базы."
+        : "Прогноз сохранён отдельно от фактических результатов.");
+    } catch (cause) {
+      if (alive.current && !abort.signal.aborted) {
+        if (cause instanceof SessionExpiredError) { setBook(null); setDraft(null); }
+        setError(confirmed ? "Данные сохранены, но общую сводку обновить не удалось. Обновите страницу." : dataErrorMessage(cause));
+      }
+    } finally {
+      if (operation.current === abort) { operation.current = null; inFlight.current = false; }
+      if (alive.current) setBusy(false);
+    }
+  }
+
+  const preview = draft ? calculateWeeklyAssessment(draft.weeks, draft.rk1, draft.rk2, draft.exam) : null;
+  const savedProgress = book?.enabled ? calculateWeeklyAssessment(book.weeks, book.rk1, book.rk2, book.exam).weekly : [];
+
+  return <div className="min-w-0 space-y-6">
+    {loading && <p role="status">Загружаем недельную ведомость…</p>}
+    {error && <Card className="space-y-3">
+      <p role="alert">{error}</p>
+      {!book && <Button variant="secondary" disabled={busy || loading} onClick={() => setRevision((value) => value + 1)}>Повторить подключение</Button>}
+      <Link href="/login" className="ml-3 text-sm underline">Войти снова</Link>
+    </Card>}
+    {book && !loading && !editing && <Card className="space-y-4">
+      <h2 className="text-lg font-semibold">Ранее сохранённая ведомость</h2>
+      <p>Итог предмета — {result.final_score ?? "—"} · {result.grade ?? "без оценки"}{result.grade && " · GPA " + gradePoints[result.grade].toFixed(2)}</p>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div><dt className="text-sm text-muted">Прежний РК1</dt><dd className="mt-1 font-semibold">{result.rk1 ?? "—"}</dd></div>
+        <div><dt className="text-sm text-muted">Прежний РК2</dt><dd className="mt-1 font-semibold">{result.rk2 ?? "—"}</dd></div>
+        <div><dt className="text-sm text-muted">Сессия</dt><dd className="mt-1 font-semibold">{result.exam ?? "—"}</dd></div>
+        {([
+          ["Практика РК1", result.practice_rk1], ["СРСП РК1", result.srsp_rk1],
+          ["Практика РК2", result.practice_rk2], ["СРСП РК2", result.srsp_rk2],
+          ["Исходный РК1", result.legacy_rk1], ["Исходный РК2", result.legacy_rk2],
+        ] as const).filter(([, value]) => value !== null && value !== undefined).map(([label, value]) =>
+          <div key={label}><dt className="text-sm text-muted">{label}</dt><dd className="mt-1 font-semibold">{value}</dd></div>)}
+      </dl>
+      <p className="text-sm leading-6 text-muted">Для прежних баллов недельная история не восстанавливается. После сохранения новой ведомости итог будет рассчитываться по её данным. Пока новые данные неполные, новый итог не определён.</p>
+      <Button disabled={busy} onClick={() => { setEditing(true); setMessage(""); }}>Начать недельную ведомость</Button>
+    </Card>}
+    {book && draft && preview && editing && !loading && <Card className="min-w-0">
+      <form method="post" className="space-y-6" onSubmit={(event) => { void save(event, "weekly"); }}>
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold">Недельная ведомость · 14 недель</h2>
+          <p className="text-sm leading-6 text-muted">Каждую неделю заполните лекции, практику и СРСП баллами от 0 до 100. Пустое поле означает неизвестный балл. Ноль — известный результат и участвует в среднем.</p>
+          <p className="text-xs leading-5 text-muted">Значения ниже — предпросмотр. Изменения применяются кнопкой сохранения.</p>
         </div>
-        <p className="text-sm leading-6 text-muted">Итог предмета = РК1 × 30% + РК2 × 30% + сессия × 40%. Промежуточные РК не округляются при расчёте. Общий итог округляется до целого.</p>
-        <p className="font-semibold">Предпросмотр: {preview ? `${preview.score} из 100 · ${preview.grade} · GPA ${gradePoints[preview.grade].toFixed(2)}` : "заполните практику, СРСП и сессию"}</p>
-      </div>
-      <p>Сохранённый результат: {result.final_score ?? "—"} · {result.grade ?? "без оценки"}{result.grade ? ` · GPA ${gradePoints[result.grade].toFixed(2)}` : ""}</p>
-      <Button type="submit" disabled={busy}>Сохранить баллы</Button>
-    </form></Card>
-    <Card><form className="space-y-4" onSubmit={(event) => save(event, "forecast")}>
+        {([
+          { period: "period1", rk: "rk1", label: "Первая половина · недели 1–7", prefix: "weekly-first", start: 0, rkLabel: "РК1" },
+          { period: "period2", rk: "rk2", label: "Вторая половина · недели 8–14", prefix: "weekly-second", start: 7, rkLabel: "РК2" },
+        ] as const).map((half) => <section key={half.period} aria-labelledby={half.prefix + "-heading"} className="min-w-0 space-y-5 rounded-xl border border-border p-4">
+          <h3 id={half.prefix + "-heading"} className="font-semibold">{half.label}</h3>
+          <WeeklyGradeTable label={half.label} idPrefix={half.prefix} weeks={draft.weeks.slice(half.start, half.start + 7)}
+            summaries={preview.weekly} disabled={busy} onChange={setWeek} />
+          <PeriodMeans summary={preview[half.period]} />
+          <StandaloneScoreField name={half.rk} label={half.rkLabel + " · отдельный балл"} value={draft[half.rk]}
+            summary={preview.standalone[half.rk]} disabled={busy} onChange={(value) => setStandalone(half.rk, value)} />
+          <dl className="rounded-lg bg-surface-muted p-4 text-sm">
+            <ScoreLine label={"Итог половины · среднее недельного результата и " + half.rkLabel} score={preview[half.period].half} />
+          </dl>
+        </section>)}
+        <section aria-labelledby="weekly-session-heading" className="space-y-4 rounded-xl border border-border p-4">
+          <h3 id="weekly-session-heading" className="font-semibold">Сессия</h3>
+          <StandaloneScoreField name="exam" label="Сессия · отдельный балл" value={draft.exam} summary={preview.standalone.exam}
+            disabled={busy} onChange={(value) => setStandalone("exam", value)} />
+        </section>
+        <div className="space-y-3 rounded-xl border border-border p-4">
+          <p className="text-sm leading-6 text-muted">Итог = первая половина × 30% + вторая половина × 30% + сессия × 40%. Для него нужны 42 недельных балла, отдельные РК1, РК2 и сессия. Промежуточные значения не округляются при расчёте.</p>
+          <p className="font-semibold">Предпросмотр итога — {preview.final_score === null ? "недостаточно данных" : preview.final_score + " из 100 · " + preview.grade + " · GPA " + preview.grade_points?.toFixed(2)}</p>
+          <p className="text-sm">Сохранённый недельный итог — {book.final_score ?? "—"}{book.grade && " · " + book.grade + " · GPA " + book.grade_points?.toFixed(2)}</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить недельную ведомость"}</Button>
+          {!book.enabled && legacy && <Button variant="secondary" disabled={busy} onClick={() => { setEditing(false); setDraft(book); setMessage(""); }}>Вернуться к прежнему результату</Button>}
+        </div>
+      </form>
+    </Card>}
+    {book && !loading && <WeeklyProgress weeks={savedProgress} />}
+    <Card><form method="post" className="space-y-4" onSubmit={(event) => { void save(event, "forecast"); }}>
       <h2 className="text-lg font-semibold">Прогноз</h2>
-      <Field htmlFor="forecast" label="Ожидаемая оценка"><Select id="forecast" value={grade} disabled={busy} onChange={(event) => { setGrade(event.target.value as LetterGrade | ""); setMessage(""); }}>
+      <p className="text-sm leading-6 text-muted">Предположение хранится отдельно. Оно не меняет недельные баллы, график фактического прогресса и сохранённый итог.</p>
+      <Field htmlFor="forecast" label="Ожидаемая оценка"><Select id="forecast" value={grade} disabled={busy || loading} onChange={(event) => { setGrade(event.target.value as LetterGrade | ""); setMessage(""); }}>
         <option value="">Без предположения</option>{gradeOptions.map((item) => <option key={item}>{item}</option>)}
       </Select></Field>
-      <Button type="submit" disabled={busy}>Сохранить прогноз</Button>
+      <Button type="submit" disabled={busy || loading || !book}>Сохранить прогноз</Button>
     </form></Card>
-    {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    {message && <p role="status">{message}</p>}
   </div>;
+}
+
+function PeriodMeans({ summary }: {
+  summary: ReturnType<typeof calculateWeeklyAssessment>["period1"];
+}) {
+  return <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <ScoreLine label="Среднее лекций · 7 баллов" score={summary.lecture} />
+      <ScoreLine label="Среднее практики · 7 баллов" score={summary.practice} />
+      <ScoreLine label="Среднее СРСП · 7 баллов" score={summary.srsp} />
+      <ScoreLine label="Среднее недельных баллов · 21 балл" score={summary.overall} />
+    </dl>;
+}
+
+function StandaloneScoreField({ name, label, value, summary, disabled, onChange }: {
+  name: "rk1" | "rk2" | "exam"; label: string; value: number | null; summary: ScoreSummary; disabled: boolean;
+  onChange: (value: number | null) => void;
+}) {
+  return <div className="max-w-sm space-y-2">
+    <Field htmlFor={"weekly-" + name} label={label}>
+      <Input id={"weekly-" + name} name={name} type="number" min={0} max={100} step="any" inputMode="decimal" value={value ?? ""}
+        disabled={disabled} onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))} />
+    </Field>
+    <p className="text-sm text-muted">GPA — {summary.grade_points?.toFixed(2) ?? "—"}{summary.grade && " · " + summary.grade}</p>
+  </div>;
+}
+
+function ScoreLine({ label, score }: { label: string; score: ScoreSummary }) {
+  return <div><dt className="text-muted">{label}</dt><dd className="mt-1 font-medium tabular-nums">
+    {score.average === null ? "Недостаточно данных" : score.average.toFixed(2) + " из 100 · GPA " + score.grade_points?.toFixed(2)}
+  </dd></div>;
 }

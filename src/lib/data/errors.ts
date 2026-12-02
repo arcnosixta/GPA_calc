@@ -7,7 +7,8 @@ export function dataErrorMessage(error: unknown): string {
   const value = error as { code?: string; status?: number; message?: string } | null;
   if (value?.code === "42501") return "Недостаточно прав для этой операции. Обновите страницу или войдите снова.";
   if (value?.status === 401 || value?.code === "PGRST301") return "Сеанс истёк. Войдите снова.";
-  if (["23514", "23503", "22P02"].includes(value?.code ?? "")) return "Проверьте значения формы и актуальность выбранных записей.";
+  if (value?.code === "23514" && value.message?.startsWith("Для предмета включена недельная ведомость.")) return "Для предмета уже включена недельная ведомость. Обновите страницу и сохраните баллы в ней.";
+  if (["23514", "23503", "22P02", "22023"].includes(value?.code ?? "")) return "Проверьте значения формы и актуальность выбранных записей.";
   if (value?.code === "invalid_credentials") return "Неверный email или пароль.";
   if (value?.code === "provider_disabled") return "Вход через выбранного провайдера пока недоступен. Обратитесь к администратору сайта.";
   if (value?.code === "validation_failed") return "Не удалось проверить параметры входа. Обновите страницу и повторите попытку. Если ошибка повторяется, сообщите администратору сайта.";

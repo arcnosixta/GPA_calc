@@ -56,3 +56,9 @@ test("expired or invalid OTPs and disabled email-code sign-in have useful messag
   assert.match(dataErrorMessage({ code: "email_provider_disabled", status: 400 }), /вход по email отключён/i);
   assert.match(dataErrorMessage({ code: "flow_state_expired", status: 400 }), /ссылка истекла/i);
 });
+
+test("stale legacy grade forms direct the owner to the weekly gradebook", () => {
+  assert.match(dataErrorMessage({ code: "23514", message: "Для предмета включена недельная ведомость. Обновите страницу и сохраните баллы в ней." }), /ведомост.*обновите страницу/i);
+  assert.match(dataErrorMessage({ code: "22023" }), /проверьте значения/i);
+  assert.match(dataErrorMessage({ code: "42501", message: "new row violates row-level security policy" }), /недостаточно прав/i);
+});
