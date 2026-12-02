@@ -106,3 +106,25 @@ test("missing auth user prevents personal writes", async () => {
   await assert.rejects(student.addSubject("subject", "2026-2027", 1), /Сеанс/);
   assert.equal(calls.length, 0);
 });
+
+test("component form writes five editable inputs without overwriting legacy RK or generated values", async () => {
+  const scores = { practice_rk1: 0, srsp_rk1: 100, practice_rk2: null, srsp_rk2: 80, exam: 90 };
+  const saved = { id: "personal-row", ...scores, rk1: 50, rk2: null, final_score: null };
+  const { student, calls } = fixture([duplicate, ok({ student_subject_id: "personal-row" }), ok(saved)]);
+  assert.deepEqual(await student.saveAssessment("personal-row", { ...scores, final_score: 100, student_id: "forged" }), saved);
+  assert.deepEqual(calls[0].steps[0], ["insert", { student_subject_id: "personal-row", ...scores }]);
+  assert.deepEqual(calls[1].steps[0], ["update", scores]);
+  assert.equal(Object.hasOwn(calls[1].steps[0][1], "rk1"), false);
+  assert.equal(Object.hasOwn(calls[1].steps[0][1], "rk2"), false);
+});
+
+test("omitted component inputs stay omitted for legacy clients and invalid supplied components fail locally", async () => {
+  const { student, calls } = fixture([duplicate, ok({ student_subject_id: "row" }), ok({ id: "row" })]);
+  await student.saveAssessment("row", { rk1: 0, rk2: 80, exam: 90 });
+  assert.deepEqual(calls[1].steps[0], ["update", { rk1: 0, rk2: 80, exam: 90 }]);
+  const invalid = fixture();
+  for (const value of [-1, 101, "80", undefined, NaN, Infinity]) {
+    await assert.rejects(invalid.student.saveAssessment("row", { practice_rk1: value, exam: 100 }));
+  }
+  assert.equal(invalid.calls.length, 0);
+});

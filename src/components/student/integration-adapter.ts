@@ -31,7 +31,9 @@ export function gradeFromScore(score: number): Grade | null {
 }
 
 export const assessmentWeights = { rk1: 30, rk2: 30, exam: 40 } as const;
-export type SubjectAssessment = { rk1: number | null; rk2: number | null; exam: number | null };
+export const assessmentComponentKeys = ["practice_rk1", "srsp_rk1", "practice_rk2", "srsp_rk2"] as const;
+export type AssessmentComponents = Partial<Record<typeof assessmentComponentKeys[number], number | null>>;
+export type SubjectAssessment = { rk1: number | null; rk2: number | null; exam: number | null } & AssessmentComponents;
 
 function decimalScoreParts(score: number) {
   const [mantissa, exponent = "0"] = String(score).split("e");
@@ -40,26 +42,40 @@ function decimalScoreParts(score: number) {
 }
 
 export function sameAssessmentScores(scores: SubjectAssessment, previous?: SubjectAssessment) {
-  return scores.rk1 === (previous?.rk1 ?? null) && scores.rk2 === (previous?.rk2 ?? null) && scores.exam === (previous?.exam ?? null);
+  return (["rk1", "rk2", "exam", ...assessmentComponentKeys] as const)
+    .every((key) => (scores[key] ?? null) === (previous?.[key] ?? null));
+}
+
+function effectiveRk(legacy: number | null, practice: number | null | undefined, srsp: number | null | undefined) {
+  if (practice == null && srsp == null) return isAssessmentScore(legacy) ? legacy : null;
+  return isAssessmentScore(practice) && isAssessmentScore(srsp) ? (practice + srsp) / 2 : null;
+}
+
+export function effectiveAssessmentRk(assessment: SubjectAssessment) {
+  return {
+    rk1: effectiveRk(assessment.rk1, assessment.practice_rk1, assessment.srsp_rk1),
+    rk2: effectiveRk(assessment.rk2, assessment.practice_rk2, assessment.srsp_rk2),
+  };
 }
 
 export function calculateAssessmentResult(assessment?: SubjectAssessment) {
   if (!assessment) return null;
-  const { rk1, rk2, exam } = assessment;
-  if (!isAssessmentScore(rk1) || !isAssessmentScore(rk2) || !isAssessmentScore(exam)) return null;
+  const { rk1, rk2 } = effectiveAssessmentRk(assessment);
+  if (rk1 === null || rk2 === null || !isAssessmentScore(assessment.exam)) return null;
 
-  // Use the same decimal values the API sends to PostgreSQL numeric.
-  const rk1Parts = decimalScoreParts(rk1);
-  const rk2Parts = decimalScoreParts(rk2);
-  const examParts = decimalScoreParts(exam);
-  const places = Math.max(rk1Parts.places, rk2Parts.places, examParts.places);
+  // Split each complete RK pair into 15% terms. Averaging with binary floats
+  // before decimal conversion would lose the exact PostgreSQL numeric result.
+  const firstRk: [number, number][] = assessment.practice_rk1 == null && assessment.srsp_rk1 == null
+    ? [[rk1, assessmentWeights.rk1]] : [[assessment.practice_rk1!, 15], [assessment.srsp_rk1!, 15]];
+  const secondRk: [number, number][] = assessment.practice_rk2 == null && assessment.srsp_rk2 == null
+    ? [[rk2, assessmentWeights.rk2]] : [[assessment.practice_rk2!, 15], [assessment.srsp_rk2!, 15]];
+  const terms = [...firstRk, ...secondRk, [assessment.exam, assessmentWeights.exam]]
+    .map(([value, weight]) => ({ ...decimalScoreParts(value), weight }));
+  const places = Math.max(...terms.map((term) => term.places));
   const ten = BigInt(10);
   const unitsPerPoint = ten ** BigInt(places);
-  const weighted = (part: ReturnType<typeof decimalScoreParts>, weight: number) =>
-    part.units * ten ** BigInt(places - part.places) * BigInt(weight);
-  const total = weighted(rk1Parts, assessmentWeights.rk1)
-    + weighted(rk2Parts, assessmentWeights.rk2)
-    + weighted(examParts, assessmentWeights.exam);
+  const total = terms.reduce((sum, term) =>
+    sum + term.units * ten ** BigInt(places - term.places) * BigInt(term.weight), BigInt(0));
   const score = Number((total + BigInt(50) * unitsPerPoint) / (BigInt(100) * unitsPerPoint));
   const grade = gradeFromScore(score);
   return grade === null ? null : { score, grade };

@@ -1,6 +1,6 @@
 import type { Insert, LetterGrade } from "@/lib/database";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import { isAssessmentScore, type SubjectAssessment } from "@/components/student/integration-adapter";
+import { assessmentComponentKeys, isAssessmentScore, type SubjectAssessment } from "@/components/student/integration-adapter";
 import { invalid } from "./errors";
 import { requireUser } from "./profile";
 
@@ -43,14 +43,22 @@ export async function addSubject(subject_id: string, academic_year: string, seme
   return existing.data;
 }
 
-export async function saveAssessment(id: string, scores: SubjectAssessment) {
-  if (Object.values(scores).some((value) => value !== null && !isAssessmentScore(value))) invalid("Баллы должны быть от 0 до 100 или пустыми.");
+export type AssessmentInput = Pick<SubjectAssessment, "exam"> & Partial<Omit<SubjectAssessment, "exam">>;
+
+export async function saveAssessment(id: string, scores: AssessmentInput) {
+  const payload: Partial<SubjectAssessment> = {};
+  for (const key of ["rk1", "rk2", "exam", ...assessmentComponentKeys] as const) {
+    if (!Object.hasOwn(scores, key)) continue;
+    const value = scores[key];
+    if (value !== null && !isAssessmentScore(value)) invalid("Баллы должны быть от 0 до 100 или пустыми.");
+    payload[key] = value;
+  }
   const { client, user } = await requireUser();
-  const inserted = await client.from("assessments").insert({ student_subject_id: id, ...scores });
+  const inserted = await client.from("assessments").insert({ student_subject_id: id, ...payload });
   if (inserted.error) {
     if (inserted.error.code !== "23505") throw inserted.error;
     // Upsert would also UPDATE the primary key, which the column grants forbid.
-    const updated = await client.from("assessments").update(scores).eq("student_subject_id", id).select("student_subject_id").single();
+    const updated = await client.from("assessments").update(payload).eq("student_subject_id", id).select("student_subject_id").single();
     if (updated.error) throw updated.error;
   }
   const result = await client.from("student_results").select("*").eq("id", id).eq("student_id", user.id).single();
