@@ -36,7 +36,7 @@ async function result(user = users[0]) {
 }
 const denied = (action, codes = ["42501"]) => assert.rejects(action, (error) => codes.includes(error.code));
 
-describe("weekly gradebook SQL and atomic owner-only RPC", { concurrency: false }, () => {
+describe("historical 14-week model before 16: gradebook SQL and atomic owner-only RPC", { concurrency: false }, () => {
   before(async () => {
     db = new PGlite();
     await db.exec(`
@@ -50,7 +50,11 @@ describe("weekly gradebook SQL and atomic owner-only RPC", { concurrency: false 
       grant execute on function auth.uid() to anon,authenticated,service_role;
     `);
     const directory = new URL("../../supabase/migrations/", import.meta.url);
-    for (const file of (await readdir(directory)).filter((file) => file.endsWith(".sql")).sort()) {
+    const names = (await readdir(directory)).filter((file) => file.endsWith(".sql")).sort();
+    const cutoff = names.find((file) => file.endsWith("_sixteen_week_academic_years.sql"));
+    assert.ok(cutoff, "The 16-week transition must remain a separate migration");
+    // Archived 14-week contract. Current behaviour is covered by sixteen-week.test.mjs.
+    for (const file of names.filter((file) => file < cutoff)) {
       await db.exec(await readFile(new URL(file, directory), "utf8"));
     }
     for (const id of users) await db.query("insert into auth.users(id,email) values($1,$2)", [id, `${id}@example.com`]);

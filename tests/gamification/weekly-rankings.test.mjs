@@ -35,7 +35,7 @@ async function addBook(user, subject = "weekly-rank-3", scores = {}, semester = 
 }
 const denied = (action, codes = ["42501"]) => assert.rejects(action, (error) => codes.includes(error.code));
 
-describe("weekly GPA rankings, neighbouring-week comparison and separate publication consent", { concurrency: false }, () => {
+describe("historical 14-week model before 16: rankings, neighbouring weeks and publication consent", { concurrency: false }, () => {
   before(async () => {
     db = new PGlite();
     await db.exec(`
@@ -47,7 +47,11 @@ describe("weekly GPA rankings, neighbouring-week comparison and separate publica
       grant execute on function auth.uid() to anon,authenticated,service_role;
     `);
     const directory = new URL("../../supabase/migrations/", import.meta.url);
-    const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    const allNames = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    const cutoff = allNames.find((name) => name.endsWith("_sixteen_week_academic_years.sql"));
+    assert.ok(cutoff, "The 16-week transition must remain a separate migration");
+    // Archived 14-week contract. Current behaviour is covered by sixteen-week.test.mjs.
+    const names = allNames.filter((name) => name < cutoff);
     const target = names.find((name) => name.endsWith("_weekly_gamification_rankings.sql"));
     assert.ok(target);
     // Teammates' existing migrations currently have later local timestamps.

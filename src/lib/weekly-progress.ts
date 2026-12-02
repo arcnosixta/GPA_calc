@@ -11,12 +11,12 @@ export function calculateWeeklyProgress(subjects: readonly ProgressSubject[], bo
     if (!book) return [];
     return [{ credits: subject.credits!, result: calculateWeeklyAssessment(weeks.filter((item) => item.student_subject_id === subject.id), book.rk1, book.rk2, book.exam) }];
   });
-  const slots = Array.from({ length: 14 }, (_, index) => ({ label: `Неделя ${index + 1}`, key: index }));
-  const order = [...slots.slice(0, 7), { label: "РК1", key: 14 }, ...slots.slice(7), { label: "РК2", key: 15 }, { label: "Сессия", key: 16 }];
+  const slots = Array.from({ length: 16 }, (_, index) => ({ label: `Неделя ${index + 1}`, key: index }));
+  const order = [...slots.slice(0, 8), { label: "РК1", key: 16 }, ...slots.slice(8), { label: "РК2", key: 17 }, { label: "Сессия", key: 18 }];
   return order.map(({ label, key }) => {
     let credits = 0, points = 0, count = 0;
     for (const entry of entries) {
-      const value = key < 14 ? entry.result.weekly[key]?.grade_points : key === 14 ? entry.result.standalone.rk1.grade_points : key === 15 ? entry.result.standalone.rk2.grade_points : entry.result.standalone.exam.grade_points;
+      const value = key < 16 ? entry.result.weekly[key]?.grade_points : key === 16 ? entry.result.standalone.rk1.grade_points : key === 17 ? entry.result.standalone.rk2.grade_points : entry.result.standalone.exam.grade_points;
       if (value == null) continue;
       credits += entry.credits; points += value * entry.credits; count++;
     }

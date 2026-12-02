@@ -38,7 +38,7 @@ async function add(user, subject = "weekly-xp-3a", year = period.academic_year, 
 const awards = (result) => result.milestones.filter((item) => item.awarded_at !== null).map((item) => item.milestone_key);
 const denied = (action) => assert.rejects(action, (error) => error.code === "42501");
 
-describe("weekly GPA experience, preserved lifetime milestones and shared game wallet", { concurrency: false }, () => {
+describe("historical 14-week model before 16: GPA experience, lifetime milestones and game wallet", { concurrency: false }, () => {
   before(async () => {
     db = new PGlite();
     await db.exec(`
@@ -50,7 +50,11 @@ describe("weekly GPA experience, preserved lifetime milestones and shared game w
       grant execute on function auth.uid() to anon,authenticated,service_role;
     `);
     const directory = new URL("../../supabase/migrations/", import.meta.url);
-    const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    const allNames = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
+    const cutoff = allNames.find((name) => name.endsWith("_sixteen_week_academic_years.sql"));
+    assert.ok(cutoff, "The 16-week transition must remain a separate migration");
+    // Archived 14-week contract. Current behaviour is covered by sixteen-week.test.mjs.
+    const names = allNames.filter((name) => name < cutoff);
     const ranking = names.find((name) => name.endsWith("_weekly_gamification_rankings.sql"));
     const experience = names.find((name) => name.endsWith("_weekly_gpa_experience.sql"));
     assert.ok(ranking); assert.ok(experience);
