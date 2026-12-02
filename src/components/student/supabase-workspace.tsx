@@ -42,7 +42,7 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       const [catalog, study] = await Promise.all([
         readProfileCatalog(),
         view === "study" && pathname !== "/profile" ? readStudyData() :
-          Promise.resolve<StudyData>({ results: [], forecasts: [], subjects: [], semesters: [], plans: [] }),
+          Promise.resolve<StudyData>({ results: [], forecasts: [], subjects: [], semesters: [], plans: [], groupSync: null }),
       ]);
       if (request === generation.current) setState({ account, catalog, study });
     } catch (error) { if (request === generation.current) setError(dataErrorMessage(error)); }

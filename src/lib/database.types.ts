@@ -566,6 +566,82 @@ export type Database = {
         }
         Relationships: []
       }
+      weekly_assessments: {
+        Row: {
+          lecture: number | null
+          practice: number | null
+          srsp: number | null
+          student_subject_id: string
+          week_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          lecture?: number | null
+          practice?: number | null
+          srsp?: number | null
+          student_subject_id: string
+          week_number: number
+        }
+        Update: {
+          lecture?: number | null
+          practice?: number | null
+          srsp?: number | null
+          student_subject_id?: string
+          week_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_assessments_student_subject_id_fkey"
+            columns: ["student_subject_id"]
+            isOneToOne: false
+            referencedRelation: "weekly_gradebooks"
+            referencedColumns: ["student_subject_id"]
+          },
+        ]
+      }
+      weekly_gradebooks: {
+        Row: {
+          created_at: string
+          exam: number | null
+          rk1: number | null
+          rk2: number | null
+          student_subject_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          exam?: number | null
+          rk1?: number | null
+          rk2?: number | null
+          student_subject_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          exam?: number | null
+          rk1?: number | null
+          rk2?: number | null
+          student_subject_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_gradebooks_student_subject_id_fkey"
+            columns: ["student_subject_id"]
+            isOneToOne: true
+            referencedRelation: "student_results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "weekly_gradebooks_student_subject_id_fkey"
+            columns: ["student_subject_id"]
+            isOneToOne: true
+            referencedRelation: "student_subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       student_results: {
@@ -577,6 +653,9 @@ export type Database = {
           final_score: number | null
           grade: Database["public"]["Enums"]["letter_grade"] | null
           grade_points: number | null
+          grading_model: string | null
+          half1: number | null
+          half2: number | null
           id: string | null
           legacy_rk1: number | null
           legacy_rk2: number | null
@@ -632,6 +711,21 @@ export type Database = {
       quiz_join: { Args: Record<PropertyKey, never>; Returns: Json }
       quiz_leave: { Args: Record<PropertyKey, never>; Returns: Json }
       quiz_state: { Args: Record<PropertyKey, never>; Returns: Json }
+      sync_group_plan: { Args: Record<PropertyKey, never>; Returns: Json }
+      weekly_gradebook_get: {
+        Args: { p_student_subject_id: string }
+        Returns: Json
+      }
+      weekly_gradebook_save: {
+        Args: {
+          p_exam: number
+          p_rk1: number
+          p_rk2: number
+          p_student_subject_id: string
+          p_weeks: Json
+        }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "student" | "moderator" | "admin"
