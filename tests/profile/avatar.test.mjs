@@ -194,7 +194,7 @@ test("registration failure cleans a proven never-applied upload", async () => {
   assert.equal(calls[1][1][0], calls[0][1]);
 });
 
-test("signed URLs are owner-only, re-check GIF permit and expire after 60 seconds", async () => {
+test("signed URLs are owner-only, re-check GIF permit and expire after 300 seconds", async () => {
   const { service, calls, home } = fixture();
   assert.equal((await handleAvatarRequest(request(), service)).status, 404);
   home.media = [{ id, original_path: `${user}/${id}/original.gif`, poster_path: `${user}/${id}/poster.png`, format: "gif" }];
@@ -205,9 +205,9 @@ test("signed URLs are owner-only, re-check GIF permit and expire after 60 second
   assert.equal(response.status, 200);
   const urls = await response.json();
   assert.ok(urls.poster_url.endsWith("poster.png"));
-  assert.ok(Date.parse(urls.expires_at) - Date.now() <= 60000);
-  assert.ok(Date.parse(urls.expires_at) - Date.now() > 58000);
-  assert.ok(calls.every((call) => call[0] === "sign" && call[2] === 60));
+  assert.ok(Date.parse(urls.expires_at) - Date.now() <= 300000);
+  assert.ok(Date.parse(urls.expires_at) - Date.now() > 298000);
+  assert.ok(calls.every((call) => call[0] === "sign" && call[2] === 300));
 });
 
 test("discard uses verified user ID and respects database active-avatar denial", async () => {
@@ -219,4 +219,26 @@ test("discard uses verified user ID and respects database active-avatar denial",
   service.discard = async () => ({ original_path: `${other}/${id}/original.png`, poster_path: null });
   assert.equal((await handleAvatarRequest(request("DELETE"), service)).status, 503);
   assert.equal(calls.length, 1);
+});
+
+test("public signed URLs require the consent-scoped media resolver and validate target paths", async()=>{
+  const {service,calls}=fixture();
+  const url=`https://scholar.example/api/profile/avatar?mediaId=${id}&targetUserId=${other}`;
+  const req=()=>new Request(url,{headers:{"X-Profile-User":user}});
+  assert.equal((await handleAvatarRequest(req(),service)).status,404);
+  service.publicMedia=async(target,media)=>{assert.equal(target,other);assert.equal(media,id);return {id,format:"png",original_path:`${other}/${id}/original.png`,poster_path:null};};
+  assert.equal((await handleAvatarRequest(req(),service)).status,200);
+  assert.equal(calls[0][1],`${other}/${id}/original.png`);
+  service.publicMedia=async()=>({id,format:"png",original_path:`${user}/${id}/original.png`,poster_path:null});
+  assert.equal((await handleAvatarRequest(req(),service)).status,503);
+});
+
+test("banner upload requires the server permission and keeps static purpose in registration",async()=>{
+  const {service,home,calls}=fixture();
+  const req=async()=>new Request("https://scholar.example/api/profile/avatar?purpose=banner",{method:"POST",body:await image(),headers:{Origin:"https://scholar.example","X-Profile-User":user}});
+  assert.equal((await handleAvatarRequest(await req(),service)).status,403);
+  assert.equal(calls.length,0);
+  home.banner_allowed=true;
+  assert.equal((await handleAvatarRequest(await req(),service)).status,201);
+  assert.equal(calls.find(call=>call[0]==="register")[5],"banner");
 });
