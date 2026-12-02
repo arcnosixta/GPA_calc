@@ -6,7 +6,7 @@ export const users = [
   "71000000-0000-4000-8000-000000000003",
   "71000000-0000-4000-8000-000000000004",
 ];
-export const shopMigration = "20261202120000_coin_shop.sql";
+export const shopMigration = "20261202131403_coin_shop.sql";
 export const migrationDirectory = new URL("../../supabase/migrations/", import.meta.url);
 
 export async function applyFixture(db, { beforeShop } = {}) {

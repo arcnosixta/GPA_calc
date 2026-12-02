@@ -151,6 +151,48 @@ export type Database = {
           },
         ]
       }
+      calendar_periods: {
+        Row: {
+          end_week: number | null
+          ends_on: string | null
+          id: string
+          kind: string
+          range_kind: string
+          start_week: number | null
+          starts_on: string | null
+          term_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          end_week?: number | null
+          ends_on?: string | null
+          id?: string
+          kind: string
+          range_kind: string
+          start_week?: number | null
+          starts_on?: string | null
+          term_id: string
+        }
+        Update: {
+          end_week?: number | null
+          ends_on?: string | null
+          id?: string
+          kind?: string
+          range_kind?: string
+          start_week?: number | null
+          starts_on?: string | null
+          term_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_periods_term_id_fkey"
+            columns: ["term_id"]
+            isOneToOne: false
+            referencedRelation: "calendar_terms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calendar_terms: {
         Row: {
           calendar_id: string
@@ -187,6 +229,40 @@ export type Database = {
           },
         ]
       }
+      cosmetic_items: {
+        Row: {
+          asset_key: string
+          created_at: string
+          description: string
+          id: string
+          is_active: boolean
+          kind: string
+          price_coins: number
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          asset_key: string
+          created_at?: string
+          description?: string
+          id: string
+          is_active?: boolean
+          kind: string
+          price_coins: number
+          title: string
+        }
+        Update: {
+          asset_key?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          kind?: string
+          price_coins?: number
+          title?: string
+        }
+        Relationships: []
+      }
       gamification_gpa_snapshots: {
         Row: {
           gpa: number | null
@@ -216,15 +292,18 @@ export type Database = {
         Row: {
           ranking_enabled: boolean
           user_id: string
+          weekly_ranking_enabled: boolean
         }
         ComputedFields: never
         Insert: {
           ranking_enabled?: boolean
           user_id: string
+          weekly_ranking_enabled?: boolean
         }
         Update: {
           ranking_enabled?: boolean
           user_id?: string
+          weekly_ranking_enabled?: boolean
         }
         Relationships: []
       }
@@ -698,11 +777,62 @@ export type Database = {
         Returns: undefined
       }
       backend_health: { Args: Record<PropertyKey, never>; Returns: string }
+      calendar_periods_save: {
+        Args: { p_calendar_id: string; p_periods: Json; p_term_id: string }
+        Returns: {
+          end_week: number | null
+          ends_on: string | null
+          id: string
+          kind: string
+          range_kind: string
+          start_week: number | null
+          starts_on: string | null
+          term_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "calendar_periods"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      experience_summary: { Args: Record<PropertyKey, never>; Returns: Json }
       gamification_home: { Args: Record<PropertyKey, never>; Returns: Json }
       gamification_set_ranking: { Args: { p_enabled: boolean }; Returns: Json }
       grade_from_score: {
         Args: { score: number }
         Returns: Database["public"]["Enums"]["letter_grade"]
+      }
+      profile_customization_home: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      profile_customization_set: {
+        Args: {
+          p_avatar_media_id: string
+          p_board_item_id: string
+          p_frame_item_id: string
+        }
+        Returns: Json
+      }
+      profile_media_discard: {
+        Args: { p_media_id: string; p_user_id: string }
+        Returns: Json
+      }
+      profile_media_register: {
+        Args: {
+          p_animated: boolean
+          p_byte_size: number
+          p_format: string
+          p_frame_count: number
+          p_height: number
+          p_media_id: string
+          p_original_path: string
+          p_poster_path: string
+          p_user_id: string
+          p_width: number
+        }
+        Returns: Json
       }
       quiz_answer: {
         Args: { p_choice: number; p_match_id: string; p_round: number }
@@ -711,7 +841,29 @@ export type Database = {
       quiz_join: { Args: Record<PropertyKey, never>; Returns: Json }
       quiz_leave: { Args: Record<PropertyKey, never>; Returns: Json }
       quiz_state: { Args: Record<PropertyKey, never>; Returns: Json }
+      shop_home: { Args: Record<PropertyKey, never>; Returns: Json }
+      shop_purchase: {
+        Args: {
+          p_expected_price_coins: number
+          p_item_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       sync_group_plan: { Args: Record<PropertyKey, never>; Returns: Json }
+      weekly_gamification_home: {
+        Args: { p_academic_year?: string; p_term?: number; p_week?: number }
+        Returns: Json
+      }
+      weekly_gamification_set_ranking: {
+        Args: {
+          p_academic_year?: string
+          p_enabled: boolean
+          p_term?: number
+          p_week?: number
+        }
+        Returns: Json
+      }
       weekly_gradebook_get: {
         Args: { p_student_subject_id: string }
         Returns: Json

@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
-const migration = "20261202150000_calendar_periods.sql";
+const migration = "20261202131408_calendar_periods.sql";
 const migrations = new URL("../../supabase/migrations/", import.meta.url);
 const [student, otherStudent, moderator, admin] = Array.from({ length: 4 }, (_, index) =>
   "89000000-0000-4000-8000-00000000000" + (index + 1));

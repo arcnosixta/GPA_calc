@@ -1,7 +1,34 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, beforeEach, test } from "node:test";
+import { readFile, readdir } from "node:fs/promises";
+import { after, afterEach, before, beforeEach, test as nodeTest } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { addUsers, applyFixture, pendingFinalRound, users, wallet } from "./shop-fixture.mjs";
+import { addUsers, migrationDirectory, pendingFinalRound, shopMigration, users, wallet } from "./shop-fixture.mjs";
+
+// Archived installation policy: final GPA earned XP before weekly GPA became
+// the source. Current behaviour is covered by weekly-experience.test.mjs.
+const test = (title, run) => nodeTest("historical final-GPA policy before weekly: " + title, run);
+
+async function applyHistoricalFixture(adapter, { beforeShop }) {
+  await adapter.query(`
+    create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+    create schema auth;
+    create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb not null default '{}');
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+    grant usage on schema auth to anon,authenticated,service_role;
+    grant execute on function auth.uid() to anon,authenticated,service_role;
+  `);
+  const names = (await readdir(migrationDirectory)).filter((name) => name.endsWith(".sql")).sort();
+  const historicalEnd = names.find((name) => name.endsWith("_gpa_experience.sql") && !name.endsWith("_weekly_gpa_experience.sql"));
+  assert.ok(historicalEnd, "The original final-GPA XP migration must remain covered");
+  for (const name of names.filter((name) => name <= historicalEnd)) {
+    if (name === shopMigration) await beforeShop(adapter);
+    await adapter.query(await readFile(new URL(name, migrationDirectory), "utf8"));
+  }
+  assert.equal((await adapter.query("select to_regprocedure('public.weekly_gamification_home(text,integer,integer)') as weekly_rpc")).rows[0].weekly_rpc, null,
+    "This fixture intentionally stops before the weekly ranking and XP migrations");
+}
 
 const [existing, student, moderator, admin] = users;
 const year = "2026-2027";
@@ -52,7 +79,7 @@ function awards(result) {
 
 before(async () => {
   db = new PGlite();
-  await applyFixture({ query }, { beforeShop: async (adapter) => {
+  await applyHistoricalFixture({ query }, { beforeShop: async (adapter) => {
     await addUsers(adapter);
     await db.exec("begin");
     await asUser(existing, async () => mark(await subject("math"), 100));
