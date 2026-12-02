@@ -11,7 +11,9 @@ export function SupabasePlanSetup({ data, year, groupId, onSaved }: { data: Stud
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const groupItems = data.plans.filter((item) => item.group_id === groupId && item.semester === Number(semester) && data.subjects.some((subject) => subject.id === item.subject_id));
+  const groupSync = data.groupSync;
+  if (!groupSync) return <Card><p role="status">Групповой план ещё не загружен. Откройте учебную страницу повторно.</p></Card>;
+  const groupItems = data.plans.filter((item) => item.group_id === groupId && groupSync.semesters.includes(item.semester) && data.subjects.some((subject) => subject.id === item.subject_id));
   const selectedSubject = data.subjects.find((item) => item.id === subject);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,8 +28,19 @@ export function SupabasePlanSetup({ data, year, groupId, onSaved }: { data: Stud
     } catch (error) { setError(dataErrorMessage(error)); }
     finally { setBusy(false); }
   }
-  return <Card><form onSubmit={save} className="space-y-4">
-    <h2 className="text-lg font-semibold">Добавить предмет · {year}</h2>
+  return <div className="space-y-6"><Card className="space-y-4">
+    <h2 className="text-lg font-semibold">Предметы группы добавляются автоматически</h2>
+    <p className="text-sm text-muted">Опубликованный план вашей группы синхронизируется с личным планом за {groupSync.academic_year} при заполнении профиля и загрузке учебных страниц. Оценки у каждого студента свои. Прежние предметы, названия, кредиты и оценки сохраняются при смене группы.</p>
+    <p className="text-sm text-muted">Архивные предметы и закрытые семестры не добавляются автоматически. Предмет без кредитов появится после их назначения при следующей загрузке.</p>
+    {groupSync.pending_count > 0 && <p role="status" className="text-sm">Ожидают назначения кредитов: {groupSync.pending_count}. Администратор или модератор должен заполнить их в каталоге.</p>}
+    {year !== groupSync.academic_year && <p className="text-sm">Вы просматриваете {year}. Автоматическое добавление относится только к текущему учебному году {groupSync.academic_year}; архив не заполняется.</p>}
+    {groupItems.length ? <ul className="space-y-2">{groupItems.map((item) => {
+      const planned = data.subjects.find((subject) => subject.id === item.subject_id)!;
+      const saved = data.results.some((result) => result.subject_id === item.subject_id && result.semester === item.semester && result.academic_year === groupSync.academic_year);
+      return <li key={`${item.subject_id}:${item.semester}`} className="text-sm">{planned.title} · семестр {item.semester} · {saved ? "Есть в личном плане" : planned.credits === null ? "Кредиты не заданы" : "Появится при следующей синхронизации"}</li>;
+    })}</ul> : <p className="text-sm">Для текущего курса нет доступных опубликованных предметов группы. Дополнительный предмет можно выбрать вручную.</p>}
+  </Card><Card><form onSubmit={save} className="space-y-4">
+    <h2 className="text-lg font-semibold">Дополнительный предмет · {year}</h2>
     <Field htmlFor="plan-semester" label="Семестр"><Select id="plan-semester" value={semester} disabled={busy} required onChange={(event) => setSemester(event.target.value)}>
       {data.semesters.map((item) => <option key={item.number} value={item.number}>{item.title} · {Math.ceil(item.number / 2)} курс, {(item.number - 1) % 2 + 1} семестр</option>)}
     </Select></Field>
@@ -37,8 +50,5 @@ export function SupabasePlanSetup({ data, year, groupId, onSaved }: { data: Stud
     {data.subjects.some((item) => item.credits === null) && <p className="text-sm text-muted">Предметы без кредитов пока недоступны для добавления. Кредиты назначает администратор или модератор.</p>}
     <Button type="submit" disabled={busy || !data.semesters.length || selectedSubject?.credits == null}>{busy ? "Сохраняем…" : "Добавить в план"}</Button>
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    <h3 className="font-semibold">Рекомендации вашей группы</h3>
-    <p className="text-sm text-muted">Выберите предмет ниже и подтвердите добавление. Уже сохранённые предметы и оценки сохраняются при смене группы.</p>
-    {groupItems.length ? <ul className="space-y-2">{groupItems.map((item) => { const recommended = data.subjects.find((subject) => subject.id === item.subject_id); return <li key={item.subject_id}><Button variant="secondary" className="max-w-full whitespace-normal text-left" disabled={busy || recommended?.credits == null} onClick={() => setSubject(item.subject_id)}>{recommended?.title}{recommended?.credits === null ? " · Кредиты не заданы" : ""}</Button></li>; })}</ul> : <p>Для этого семестра групповой план пока не заполнен. Выберите предмет вручную.</p>}
-  </form></Card>;
+  </form></Card></div>;
 }

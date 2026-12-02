@@ -57,7 +57,7 @@ describe("assessment practice and SRSP additive migration", { concurrency: false
     const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
     const migration = names.find((name) => name.endsWith("_assessment_components.sql"));
     assert.ok(migration);
-    for (const name of names.filter((name) => name !== migration)) await db.exec(await readFile(new URL(name, directory), "utf8"));
+    for (const name of names.filter((name) => name < migration)) await db.exec(await readFile(new URL(name, directory), "utf8"));
     for (const id of [student, other, admin]) await db.query("insert into auth.users(id,email) values ($1,$2)", [id, `${id}@example.com`]);
     await db.query("update public.user_roles set role='admin' where user_id=$1", [admin]);
     await db.exec("begin");
@@ -70,6 +70,7 @@ describe("assessment practice and SRSP additive migration", { concurrency: false
     historyBefore = Number((await db.query("select count(*) from public.gamification_gpa_snapshots where user_id=$1", [student])).rows[0].count);
     await db.exec("commit");
     await db.exec(await readFile(new URL(migration, directory), "utf8"));
+    for (const name of names.filter((name) => name > migration)) await db.exec(await readFile(new URL(name, directory), "utf8"));
   });
   after(async () => { await db?.close(); });
   beforeEach(async () => { await db.exec("begin"); });

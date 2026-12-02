@@ -1,11 +1,33 @@
 import type { Insert, LetterGrade } from "@/lib/database";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { assessmentComponentKeys, isAssessmentScore, type SubjectAssessment } from "@/components/student/integration-adapter";
-import { invalid } from "./errors";
+import { invalid, SessionExpiredError } from "./errors";
 import { requireUser } from "./profile";
+
+export type GroupPlanSync = {
+  academic_year: string;
+  group_id: string | null;
+  semesters: number[];
+  added_count: number;
+  pending_count: number;
+};
+
+function groupPlanSync(value: unknown): GroupPlanSync {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid group plan response");
+  const result = value as Record<string, unknown>;
+  if (typeof result.academic_year !== "string" || !/^\d{4}-\d{4}$/.test(result.academic_year) || Number(result.academic_year.slice(5)) !== Number(result.academic_year.slice(0, 4)) + 1 ||
+    !(result.group_id === null || typeof result.group_id === "string") ||
+    !Array.isArray(result.semesters) || !result.semesters.every((item) => Number.isInteger(item) && item >= 1 && item <= 8) ||
+    !Number.isInteger(result.added_count) || (result.added_count as number) < 0 ||
+    !Number.isInteger(result.pending_count) || (result.pending_count as number) < 0) throw new Error("Invalid group plan response");
+  return result as GroupPlanSync;
+}
 
 export async function readStudyData() {
   const { client, user } = await requireUser();
+  const synced = await client.rpc("sync_group_plan");
+  if (synced.error) throw synced.error;
+  const groupSync = groupPlanSync(synced.data);
   const [results, forecasts, subjects, semesters, plans] = await Promise.all([
     client.from("student_results").select("*").eq("student_id", user.id).order("academic_year").order("semester"),
     client.from("grade_forecasts").select("*"),
@@ -18,9 +40,11 @@ export async function readStudyData() {
   if (subjects.error) throw subjects.error;
   if (semesters.error) throw semesters.error;
   if (plans.error) throw plans.error;
-  return { results: results.data, forecasts: forecasts.data, subjects: subjects.data, semesters: semesters.data, plans: plans.data };
+  const current = await requireUser();
+  if (current.user.id !== user.id) throw new SessionExpiredError();
+  return { results: results.data, forecasts: forecasts.data, subjects: subjects.data, semesters: semesters.data, plans: plans.data, groupSync };
 }
-export type StudyData = Awaited<ReturnType<typeof readStudyData>>;
+export type StudyData = Omit<Awaited<ReturnType<typeof readStudyData>>, "groupSync"> & { groupSync: GroupPlanSync | null };
 export type StudentResult = StudyData["results"][number];
 
 export function validateYear(year: string) {
