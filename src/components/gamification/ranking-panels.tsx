@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge, Card } from "@/components/ui";
 import type { RankingPeriod, RankingRow } from "@/lib/data/gamification";
 
@@ -31,7 +32,7 @@ function RankingTable({ id, title, description, rows, userId, growth = false }: 
         <tbody className="divide-y divide-border">{rows.map((row) => <tr key={row.user_id} className={row.user_id === userId ? "bg-surface-muted" : ""}>
           <td className="p-4 align-top font-semibold tabular-nums">{row.rank}</td>
           <th scope="row" className="max-w-sm p-4 align-top font-normal">
-            <div className="flex flex-wrap items-center gap-2"><span className="break-words font-semibold">{row.display_name}</span>{row.user_id === userId && <Badge>Вы</Badge>}{row.perfect_gpa && <PerfectGpaBadge />}</div>
+            <div className="flex flex-wrap items-center gap-2"><Link href={`/students/${row.user_id}`} className="break-words font-semibold underline decoration-border underline-offset-4 hover:decoration-foreground">{row.display_name}</Link>{row.user_id === userId && <Badge>Вы</Badge>}{row.perfect_gpa && <PerfectGpaBadge />}</div>
             <p className="mt-2 break-words text-xs leading-5 text-muted">{[row.group_name, row.university_name].filter(Boolean).join(" · ") || "Группа не указана"}</p>
           </th>
           <td className="whitespace-nowrap p-4 text-right align-top">

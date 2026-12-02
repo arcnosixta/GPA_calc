@@ -63,7 +63,7 @@ function parseSummary(value: unknown, expectedUserId: string): ExperienceSummary
     !nonnegativeInteger(value.quiz_xp) || !nonnegativeInteger(value.gpa_xp) || value.gpa_xp > 500 ||
     value.total_xp !== value.quiz_xp + value.gpa_xp || !nonnegativeInteger(value.graded_credits) ||
     (value.graded_credits === 0 ? value.current_gpa !== null || value.week !== null :
-      !gradePointAverage(value.current_gpa) || !nonnegativeInteger(value.week) || value.week < 1 || value.week > 14) ||
+      !gradePointAverage(value.current_gpa) || !nonnegativeInteger(value.week) || value.week < 1 || value.week > 16) ||
     !Array.isArray(value.milestones) || value.milestones.length !== 4 || !value.milestones.every(milestone)) {
     throw new Error("Unexpected experience response");
   }

@@ -7,7 +7,7 @@ import ts from "typescript";
 const source = await readFile(new URL("./gamification.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
 const me = { user_id: "me", display_name: "Студент", ranking_enabled: false, gpa: null, graded_credits: 0, graded_subjects: 0, perfect_gpa: false, growth: null, baseline_gpa: null, comparison_gpa: null, comparison_credits: 0, compared_subjects: 0 };
-const home = { basis: "weekly_v1", period: { academic_year: "2026-2027", term: 1, week: 3, previous_week: 2 }, me, rankings: { gpa: [], growth: [] } };
+const home = { basis: "weekly_v1", available_weeks: [1,2,3], period: { academic_year: "2026-2027", term: 1, week: 3, previous_week: 2 }, me, rankings: { gpa: [], growth: [] } };
 const quiz = { server_now: "2026-11-30T12:00:00Z", online_count: 1, wallet: { coins: 0, xp: 0 }, match: null };
 
 function adapter(result) {
@@ -80,7 +80,7 @@ test("period changes send the exact year, term and week to both weekly RPCs", as
 });
 
 test("invalid periods and consent never reach the network", async () => {
-  for (const period of [{ academic_year: "2026-2028" }, { academic_year: "26-27" }, { academic_year: null }, { term: 0 }, { term: "1" }, { week: 0 }, { week: 15 }, { week: 1.5 }]) {
+  for (const period of [{ academic_year: "2026-2028" }, { academic_year: "26-27" }, { academic_year: null }, { term: 0 }, { term: "1" }, { week: 0 }, { week: 17 }, { week: 1.5 }]) {
     const api = adapter();
     await assert.rejects(api.readGamificationHome(undefined, period));
     await assert.rejects(api.setRankingParticipation(true, undefined, period));
