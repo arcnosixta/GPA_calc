@@ -65,7 +65,9 @@ function installTransport() {
   const nativeFetch = window.fetch.bind(window);
   const owner = localStorage.getItem("management-qa-owner") ?? "admin";
   const profiles = ["admin", "moderator", "student", "target", "other"].map((id) => ({ id, first_name: id, last_name: "Тестовый", group_id: id === "other" ? "foreign" : "group" }));
-  const weeks = (start, end = start) => ({ kind: "weeks", start, end });
+  const weeks = (term_id, kind, start_week, end_week = start_week) => ({
+    id: `${term_id}-${kind}`, term_id, kind, range_kind: "weeks", starts_on: null, ends_on: null, start_week, end_week,
+  });
   const initial = {
     universities: [{ id: "university", name: "Учебный университет", created_by: null }, { id: "foreign-university", name: "Чужой университет", created_by: null }],
     programs: [{ id: "program", name: "Информатика", university_id: "university" }, { id: "foreign-program", name: "Другая программа", university_id: "foreign-university" }],
@@ -77,7 +79,9 @@ function installTransport() {
     moderator_groups: [{ moderator_id: "moderator", group_id: "group", moderator_role: "moderator" }],
     academic_calendars: [{ id: "calendar", university_id: "university", academic_year: "2026-2027", scope: "Бакалавриат, 1 курс", status: "local", source_id: "source" }],
     academic_sources: [{ id: "source", university_id: "university", academic_year: "2026-2027", title: "Учебный источник", url: "https://example.edu/calendar.pdf", checked_at: "2026-11-25", scope: "Бакалавриат", note: "Тестовые данные" }],
-    calendar_terms: [{ id: "autumn", calendar_id: "calendar", season: "autumn", period: weeks(1, 15), rk1: weeks(7), rk2: weeks(14) }, { id: "spring", calendar_id: "calendar", season: "spring", period: weeks(16, 30), rk1: weeks(22), rk2: weeks(29) }],
+    calendar_terms: [{ id: "autumn", calendar_id: "calendar", season: "autumn" }, { id: "spring", calendar_id: "calendar", season: "spring" }],
+    calendar_periods: [weeks("autumn", "study", 1, 15), weeks("autumn", "rk1", 7), weeks("autumn", "rk2", 14),
+      weeks("spring", "study", 16, 30), weeks("spring", "rk1", 22), weeks("spring", "rk2", 29)],
     student_results: profiles.flatMap(({ id }) => [
       { id: `result-${id}`, student_id: id, subject_id: "math", academic_year: "2026-2027", semester: 1, code: "MAT", title: "Математика — зафиксированное название", credits: 3, rk1: 100, rk2: 100, exam: 100, final_score: 100, grade: "A", grade_points: 4 },
       { id: `past-${id}`, student_id: id, subject_id: "math", academic_year: "2025-2026", semester: 2, code: "OLD", title: "Прошлый семестр", credits: 2, rk1: null, rk2: null, exam: null, final_score: null, grade: null, grade_points: null },
@@ -112,6 +116,14 @@ function installTransport() {
     const requests = JSON.parse(localStorage.getItem("management-qa-requests") ?? "[]");
     requests.push({ table, method, body, query: url.search }); localStorage.setItem("management-qa-requests", JSON.stringify(requests));
     if (url.pathname.includes("/rpc/")) {
+      if (table === "sync_group_plan") return json({ academic_year: "2026-2027", group_id: "group", semesters: [1], added_count: 0, pending_count: 0 });
+      if (table === "calendar_periods_save") {
+        const term = db.calendar_terms.find((row) => row.id === body.p_term_id && row.calendar_id === body.p_calendar_id);
+        if (!term || currentRole === "student") return json({ code: "42501" }, 403);
+        const selected = body.p_periods.map((period) => ({ ...period, id: `${term.id}-${period.kind}`, term_id: term.id }));
+        db.calendar_periods = db.calendar_periods.filter((row) => row.term_id !== term.id).concat(selected);
+        save(); return json(selected);
+      }
       if (table !== "admin_set_user_role" || currentRole !== "admin") return json({ code: "42501" }, 403);
       const target = db.user_roles.find((row) => row.user_id === body.target_user_id);
       if (!target || target.role === "admin" || target.user_id === owner || !["student", "moderator"].includes(body.new_role)) return json({ code: "42501" }, 403);
@@ -131,6 +143,9 @@ function installTransport() {
     if (currentRole !== "admin" && table === "user_roles") rows = rows.filter((row) => row.user_id === owner);
     if (currentRole !== "admin" && table === "moderator_groups") rows = rows.filter((row) => row.moderator_id === owner);
     let selected = rows.filter(filters);
+    if (method === "GET" && table === "calendar_terms") {
+      selected = selected.map((row) => ({ ...row, calendar_periods: db.calendar_periods.filter((period) => period.term_id === row.id) }));
+    }
     if (method !== "GET") {
       if (currentRole === "student" || (["user_roles", "moderator_groups", "study_groups", "semesters", "academic_sources"].includes(table) && currentRole !== "admin")) return json({ code: "42501" }, 403);
       if (method === "POST") {
@@ -197,16 +212,16 @@ try {
   await select("database-calendar-university", "university"); await click("Осенний семестр"); await click("Изменить сроки семестра");
   await fill("autumn-rk1-end", "8"); await text("Было"); await text("Станет"); await submit("autumn-rk1-end"); await text("Сроки этого семестра сохранены в базе.");
   await click("Весенний семестр"); await click("Изменить сроки семестра"); await fill("spring-rk1-end", "23"); await submit("spring-rk1-end"); await text("Сроки этого семестра сохранены в базе.");
-  assert.equal(await state("db.calendar_terms.find(row=>row.id==='autumn').rk1.end"), 8);
-  assert.equal(await state("db.calendar_terms.find(row=>row.id==='spring').rk1.end"), 23);
+  assert.equal(await state("db.calendar_periods.find(row=>row.term_id==='autumn'&&row.kind==='rk1').end_week"), 8);
+  assert.equal(await state("db.calendar_periods.find(row=>row.term_id==='spring'&&row.kind==='rk1').end_week"), 23);
   await click("Редактировать сведения об источнике"); await fill("db-source-title", "Источник после изменения"); await fill("db-source-url", "https://example.edu/calendar-2026.pdf"); await submit("db-source-title"); await text("Сведения об источнике сохранены в базе.");
   await fill("edit-db-semester-title", "Первый семестр из базы"); await submit("edit-db-semester-title"); await text("Семестр сохранён в базе.");
   for (const width of [320, 360, 768, 1024, 1440]) {
     await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"), true, `calendar width ${width}`);
   }
-  await navigate("/progress?year=2026-2027"); await text("Источник после изменения"); await text("РК1: Недели 7 — 8"); await text("РК1: Недели 22 — 23");
-  await navigate("/subjects/result-admin?year=2026-2027"); await text("Источник после изменения");
+  await navigate("/dashboard?year=2026-2027"); await text("Источник после изменения"); await text("Недели 7–8"); await text("Недели 22–23");
+  await navigate("/subjects/result-admin?year=2026-2027"); await text("Математика — зафиксированное название");
 
   await navigate("/management/users"); await wait("document.getElementById('db-role-user')"); await select("db-role-user", "target"); await select("db-user-role", "moderator"); await submit("db-user-role"); await text("Роль «Модератор» подтверждена базой данных.");
   await select("db-assignment-group", "group"); await submit("db-assignment-group"); await text("Назначение группы подтверждено базой данных.");
