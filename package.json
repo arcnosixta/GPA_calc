@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:database": "node scripts/database.test.mjs",
+    "test:profile": "node --test --test-concurrency=1 tests/profile/*.test.mjs",
+    "test:profile:browser": "node tests/profile/profile-browser-check.mjs",
     "check:backend": "node --env-file=.env.local scripts/check-backend.mjs"
   },
   "dependencies": {
@@ -16,7 +18,8 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "server-only": "0.0.1"
+    "server-only": "0.0.1",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.0",
@@ -26,6 +29,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
+    "playwright": "1.65.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
