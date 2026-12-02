@@ -7,7 +7,7 @@ import ts from "typescript";
 const code = ts.transpileModule(readFileSync(new URL("./gamification-workspace.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const home = (week) => ({ basis: "weekly_v1", period: { academic_year: "2026-2027", term: 1, week, previous_week: week - 1 },
+const home = (week) => ({ basis: "weekly_v1", available_weeks: [1,2,3,4,5,16], period: { academic_year: "2026-2027", term: 1, week, previous_week: week - 1 },
   me: { user_id: "authenticated-user", ranking_enabled: false, gpa: null, graded_credits: 0, graded_subjects: 0, perfect_gpa: false,
     growth: null, baseline_gpa: null, comparison_gpa: null, comparison_credits: 0, compared_subjects: 0 }, rankings: { gpa: [], growth: [] } });
 
@@ -49,7 +49,8 @@ function fixture() {
     };
     if (name === "./quiz-panel") return { QuizPanel: "quiz" };
     if (name === "./shop-panel") return { ShopPanel: "shop" };
-    if (name === "./experience-card") return { ExperienceCard: "experience" };
+    if (name === "./level-progress") return { LevelProgress: "experience" };
+    if (name.endsWith("/academic-years")) return { readAcademicYears: async () => [{id:"2026-2027",label:"2026-2027"}] };
     if (name === "./ranking-panels") return { PerfectGpaBadge: "badge", RankingPanels: "rankings" };
     return { Button: "button", Card: "card", Badge: "badge", Input: "input", Select: "select", Field: "field", PageHeader: "header", buttonStyles: () => "" };
   } });
@@ -69,9 +70,8 @@ function fixture() {
     field: (id) => nodes(tree).find((node) => node.props?.id === id),
     async flush() { render(); await new Promise(setImmediate); render(); },
     select(week) {
-      this.field("ranking-year").props.onChange({ target: { value: "2026-2027" } });
       this.field("ranking-week").props.onChange({ target: { value: String(week) } });
-      render(); this.find("form").props.onSubmit({ preventDefault() {} }); render();
+      render();
     },
   };
 }
@@ -112,4 +112,15 @@ test("existing wallet and purchase callbacks keep shop and XP revisions synchron
   assert.equal(ui.find("experience").props.revision, 2);
   ui.find("shop").props.onPurchaseConfirmed(); ui.render();
   assert.equal(ui.find("experience").props.revision, 3);
+});
+
+ test("weeks without complete scores are disabled and opening a period keeps quiz mounted", async () => {
+  const ui=fixture(); await ui.flush(); ui.reads[0].resolve(home(3)); await ui.flush();
+  const children=ui.field("ranking-week").props.children;
+  assert.equal(children.find((node)=>node.props.value===4).props.disabled,false);
+  assert.equal(children.find((node)=>node.props.value===6).props.disabled,true);
+  const quiz=ui.find("quiz"); ui.field("ranking-term").props.onChange({target:{value:"2"}});ui.render();
+  assert.equal(ui.reads.at(-1).period.term,2);
+  assert.equal(ui.reads.at(-1).period.week,undefined);
+  assert.equal(ui.find("quiz").key,quiz.key);
 });

@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Badge, Button, Card, Field, Input, PageHeader, Select, buttonStyles } from "@/components/ui";
+import { Badge, Button, Card, Field, PageHeader, Select, buttonStyles } from "@/components/ui";
 import { readGamificationHome, setRankingParticipation, type GamificationHome, type RankingPeriodInput } from "@/lib/data/gamification";
 import { dataErrorMessage, SessionExpiredError } from "@/lib/data/errors";
 import { readAccount } from "@/lib/data/profile";
 import { PerfectGpaBadge, RankingPanels } from "./ranking-panels";
-import { ExperienceCard } from "./experience-card";
+import { LevelProgress } from "./level-progress";
+import { readAcademicYears, type AcademicYear } from "@/lib/data/academic-years";
 import { QuizPanel } from "./quiz-panel";
 import { ShopPanel } from "./shop-panel";
 
@@ -21,6 +22,8 @@ export function GamificationWorkspace() {
   const [saving, setSaving] = useState(false);
   const [request, setRequest] = useState<{ period?: RankingPeriodInput; revision: number }>({ revision: 0 });
   const [year, setYear] = useState("");
+  const [years, setYears] = useState<AcademicYear[]>([]);
+  const [yearError, setYearError] = useState("");
   const [term, setTerm] = useState<1 | 2>(1);
   const [week, setWeek] = useState(1);
   const [userId, setUserId] = useState<string | null>(null);
@@ -72,6 +75,14 @@ export function GamificationWorkspace() {
   }, [accountRevision]);
 
   useEffect(() => {
+    const abort = new AbortController();
+    void readAcademicYears(abort.signal).then((items) => {
+      if (!abort.signal.aborted) { setYears(items); setYearError(""); }
+    }).catch(() => { if (!abort.signal.aborted) setYearError("Не удалось загрузить учебные годы."); });
+    return () => abort.abort();
+  }, [accountRevision]);
+
+  useEffect(() => {
     const abort = new AbortController(), version = ++generation.current;
     reading.current = abort;
     async function load() {
@@ -100,8 +111,8 @@ export function GamificationWorkspace() {
   function selectPeriod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    if (!/^\d{4}-\d{4}$/.test(year) || Number(year.slice(5)) !== Number(year.slice(0, 4)) + 1) {
-      setError("Укажите учебный год в формате 2026-2027: второй год должен следовать за первым.");
+    if (!years.some((item) => item.id === year) || !home?.available_weeks.includes(week)) {
+      setError("Выберите учебный год и неделю с заполненными баллами.");
       return;
     }
     reload({ academic_year: year, term, week });
@@ -124,7 +135,7 @@ export function GamificationWorkspace() {
   return <div className="min-w-0 space-y-8">
     <PageHeader eyebrow="Учебное сообщество" title="Геймификация" description="Недельный GPA, рост относительно предыдущей недели и онлайн-дуэли."
       action={<Link href="/dashboard" className={buttonStyles("secondary")}>На главную</Link>} />
-    {userId && <ExperienceCard key={userId} userId={userId} revision={walletRevision + experienceRevision} />}
+    {userId && <LevelProgress key={userId} userId={userId} revision={walletRevision + experienceRevision} />}
     <div role="tablist" aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
       {tabs.map((item, index) => <Button key={item.id} role="tab" id={`gamification-tab-${item.id}`}
         aria-controls={`gamification-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
@@ -141,16 +152,26 @@ export function GamificationWorkspace() {
         <Button variant="ghost" disabled={loading || saving} onClick={() => reload()}>Обновить</Button>
       </div>
       <Card><form className="grid gap-4 sm:grid-cols-3" onSubmit={selectPeriod}>
-        <Field htmlFor="ranking-year" label="Учебный год"><Input id="ranking-year" value={year} placeholder="2026-2027" required pattern="[0-9]{4}-[0-9]{4}" maxLength={9}
-          disabled={saving || (loading && !year)} onChange={(event) => setYear(event.target.value)} /></Field>
-        <Field htmlFor="ranking-term" label="Полугодие"><Select id="ranking-term" value={term} disabled={saving} onChange={(event) => setTerm(Number(event.target.value) as 1 | 2)}>
+        <Field htmlFor="ranking-year" label="Учебный год"><Select id="ranking-year" value={year} disabled={saving || !years.length}
+          onChange={(event) => { setYear(event.target.value); reload({ academic_year: event.target.value, term }); }}>
+          {!years.length && <option value={year}>{year || "Загрузка годов…"}</option>}
+          {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </Select></Field>
+        <Field htmlFor="ranking-term" label="Полугодие"><Select id="ranking-term" value={term} disabled={saving || !year} onChange={(event) => {
+          const value = Number(event.target.value) as 1 | 2; setTerm(value); reload({ academic_year: year, term: value });
+        }}>
           <option value={1}>Осеннее · нечётные семестры</option><option value={2}>Весеннее · чётные семестры</option>
         </Select></Field>
-        <Field htmlFor="ranking-week" label="Неделя"><Select id="ranking-week" value={week} disabled={saving} onChange={(event) => setWeek(Number(event.target.value))}>
-          {Array.from({ length: 14 }, (_, index) => <option key={index + 1} value={index + 1}>Неделя {index + 1}</option>)}
+        <Field htmlFor="ranking-week" label="Неделя"><Select id="ranking-week" value={week} disabled={saving || loading || !home?.available_weeks.length} onChange={(event) => {
+          const value = Number(event.target.value); setWeek(value); reload({ academic_year: year, term, week: value });
+        }}>
+          {Array.from({ length: 16 }, (_, index) => {
+            const value = index + 1, available = home?.available_weeks.includes(value);
+            return <option key={value} value={value} disabled={!available}>Неделя {value}{available ? "" : " · нет баллов"}</option>;
+          })}
         </Select></Field>
-        <div className="sm:col-span-3"><Button type="submit" disabled={saving || (loading && !year)}>Показать неделю</Button></div>
-        <p className="text-xs leading-5 text-muted sm:col-span-3">Сначала показывается последняя заполненная вами неделя. Если её нет — последняя опубликованная неделя или неделя 1. Номер семестра учитывается по полугодию; завершать семестр не требуется.</p>
+        {yearError && <p role="alert" className="text-sm sm:col-span-3">{yearError} <Button variant="ghost" onClick={() => setAccountRevision((value) => value + 1)}>Повторить</Button></p>}
+        <p className="text-xs leading-5 text-muted sm:col-span-3">Сначала показывается последняя заполненная вами неделя. Если её нет — последняя опубликованная неделя или неделя 1. Недели без полных троек баллов недоступны. Выбор недели обновляет все показатели ниже.</p>
       </form></Card>
       {error && <div className="space-y-3 rounded-xl border border-border p-4">
         <p role="alert" className="text-sm leading-6">{error}</p>
@@ -170,7 +191,7 @@ export function GamificationWorkspace() {
         </Card>
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center gap-3"><h3 className="text-lg font-semibold">Участие в недельных рейтингах</h3><Badge variant="outline">{home.me.ranking_enabled ? "Вы участвуете" : "По вашему согласию"}</Badge></div>
-          <p id="ranking-consent" className="max-w-3xl text-sm leading-6 text-muted">При согласии другие вошедшие участники увидят ваше имя, группу, университет, недельный GPA и его изменение, а также количество участвующих предметов и кредитов. Одно согласие действует на все недельные рейтинги по учебным периодам. Его можно отключить в любой момент. Email и отдельные баллы предметов остаются закрытыми.</p>
+          <p id="ranking-consent" className="max-w-3xl text-sm leading-6 text-muted">При согласии другие вошедшие участники смогут открыть ваш профиль и увидеть имя, группу, университет, роль, оформление, уровень, выбранные графики, недельный GPA и его изменение, а также количество участвующих предметов и кредитов. Одно согласие действует на все недельные рейтинги по учебным периодам. Его можно отключить в любой момент. Email и отдельные баллы предметов остаются закрытыми.</p>
           <Button variant={home.me.ranking_enabled ? "secondary" : "primary"} disabled={saving || loading} aria-describedby="ranking-consent" onClick={() => { void changeParticipation(); }}>
             {saving ? "Сохраняем…" : home.me.ranking_enabled ? "Убрать меня из недельных рейтингов" : "Согласиться и участвовать"}
           </Button>

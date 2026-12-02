@@ -44,7 +44,7 @@ export function ShopPanel({ userId, active, walletRevision, onPurchaseConfirmed 
 
     {shop.state && <Card className="flex flex-wrap items-center justify-between gap-4">
       <div><p className="text-sm text-muted">Ваш баланс</p><p className="mt-2 text-3xl font-semibold tabular-nums">{shop.state.wallet.coins} coin</p></div>
-      <div className="text-sm leading-6"><p>В инвентаре: {shop.state.owned_item_ids.length}</p><p className="text-muted">Покупка не расходует XP.</p></div>
+      <div className="text-sm leading-6"><p>В инвентаре: {shop.state.owned_item_ids.length}</p><p className="text-muted">{shop.state.is_admin ? "Администратору всё оформление доступно сразу." : "Покупка не расходует XP."}</p></div>
     </Card>}
     {shop.message && <p role="status" className="rounded-xl border border-border bg-surface-muted p-4 text-sm leading-6">{shop.message}</p>}
     {shop.error && <p role="alert" className="rounded-xl border border-border p-4 text-sm leading-6">{shop.error}</p>}
@@ -76,12 +76,12 @@ export function ShopPanel({ userId, active, walletRevision, onPurchaseConfirmed 
             return <Card key={item.id} className="flex min-w-0 flex-col gap-4">
               <CosmeticPreview item={item} />
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2"><h4 className="break-words font-semibold">{item.title}</h4>{owned && <Badge>Куплено</Badge>}</div>
+                <div className="flex flex-wrap items-center gap-2"><h4 className="break-words font-semibold">{item.title}</h4>{owned && <Badge>{shop.state!.is_admin ? "Доступно" : "Куплено"}</Badge>}</div>
                 <p className="break-words text-sm leading-6 text-muted">{item.description}</p>
                 {!item.is_active && <p className="text-xs leading-5 text-muted">Снят с продажи. Ваше оформление остаётся доступным.</p>}
               </div>
               <div className="mt-auto space-y-3">
-                <p className="font-semibold tabular-nums">{item.price_coins} coin</p>
+                <p className="font-semibold tabular-nums">{shop.state!.is_admin ? "Доступно администратору" : `${item.price_coins} coin`}</p>
                 {owned ? <Link href="/profile" className={buttonStyles("secondary") + " w-full whitespace-normal text-center"}>Применить в профиле</Link> :
                   <Button className="w-full whitespace-normal" disabled={!item.is_active || !affordable || !asset || shop.busy || !shop.ready || Boolean(selected)}
                     aria-label={`Купить ${item.title} за ${item.price_coins} coin`}
@@ -107,6 +107,16 @@ function CosmeticPreview({ item }: { item: CosmeticItem }) {
   if (item.kind === "profile_board") return <div role="img" aria-label={`Предпросмотр: ${item.title}`} className={`min-h-32 rounded-lg border p-4 ${asset.boardClassName ?? ""}`}>
     <p className="text-sm font-semibold">Мой профиль</p>
     <div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-lg border border-current p-2 text-xs opacity-70">Предметы</div><div className="rounded-lg border border-current p-2 text-xs opacity-70">Прогресс</div></div>
+  </div>;
+  if (item.kind === "profile_chart") return <div role="img" aria-label={`Пример оформления: ${item.title}`} className="flex min-h-32 items-center justify-center rounded-lg border border-border bg-surface-muted p-4">
+    {asset.chart === "summary" ? <div className="space-y-1 text-center"><p className="text-xs text-muted">GPA выбранной недели</p><p className="text-3xl font-semibold">—</p></div> : <svg viewBox="0 0 200 80" className="h-20 w-full max-w-52" aria-hidden="true">
+      <path d="M5 70H195" stroke="currentColor" opacity=".2" />
+      {asset.chart === "bars" ? [42,35,50,44,60,67,62,70].map((height,index) => <rect key={index} x={index*23+8} y={75-height} width="14" height={height} rx="2" fill="currentColor" opacity=".7" />)
+        : <path d="M8 50L32 53L56 39L80 42L104 28L128 22L152 26L184 12" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>}
+  </div>;
+  if (item.kind === "banner_permission") return <div role="img" aria-label="Собственное фото в верхнем баннере профиля" className="relative flex min-h-32 items-center justify-center rounded-lg border border-border bg-zinc-200 p-4 text-zinc-600">
+    <span className="text-sm font-medium">Ваше фото</span><span className="absolute bottom-3 left-3 flex size-10 items-center justify-center rounded-full border-2 border-white bg-zinc-800 text-xs text-white">НК</span>
   </div>;
   return <div role="img" aria-label="Разрешение использовать GIF-аватар" className="flex min-h-32 items-center justify-center rounded-lg bg-surface-muted p-5">
     <span className="rounded-full border-2 border-zinc-700 px-5 py-6 font-semibold">GIF</span>
