@@ -4,15 +4,19 @@ import { invalid } from "./errors";
 export type RankingRow = {
   rank: number; user_id: string; display_name: string;
   group_name: string | null; university_name: string | null;
-  gpa: number; graded_credits: number; perfect_gpa: boolean;
-  growth: number | null; baseline_gpa: number | null;
+  gpa: number; graded_credits: number; graded_subjects: number; perfect_gpa: boolean;
+  growth: number | null; baseline_gpa: number | null; comparison_gpa: number | null;
+  comparison_credits: number; compared_subjects: number;
 };
+export type RankingPeriodInput = { academic_year?: string; term?: 1 | 2; week?: number };
+export type RankingPeriod = { academic_year: string; term: 1 | 2; week: number; previous_week: number | null };
 export type GamificationHome = {
-  period_days: 30;
+  basis: "weekly_v1"; period: RankingPeriod;
   me: {
     user_id: string; display_name: string; ranking_enabled: boolean;
-    gpa: number | null; graded_credits: number; perfect_gpa: boolean;
-    growth: number | null; baseline_gpa: number | null; history_started_at: string | null;
+    gpa: number | null; graded_credits: number; graded_subjects: number; perfect_gpa: boolean;
+    growth: number | null; baseline_gpa: number | null; comparison_gpa: number | null;
+    comparison_credits: number; compared_subjects: number;
   };
   rankings: { gpa: RankingRow[]; growth: RankingRow[] };
 };
@@ -36,6 +40,18 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 function number(value: unknown): value is number { return typeof value === "number" && Number.isFinite(value); }
 function nullableNumber(value: unknown) { return value === null || number(value); }
+function nonnegativeInteger(value: unknown) { return number(value) && Number.isInteger(value) && value >= 0; }
+function gpa(value: unknown) { return number(value) && value >= 0 && value <= 4; }
+function nullableGpa(value: unknown) { return value === null || gpa(value); }
+function academicYear(value: unknown) {
+  return typeof value === "string" && /^\d{4}-\d{4}$/.test(value) && Number(value.slice(5)) === Number(value.slice(0, 4)) + 1;
+}
+function coverage(value: Record<string, unknown>) {
+  return nonnegativeInteger(value.graded_credits) && nonnegativeInteger(value.graded_subjects) &&
+    nonnegativeInteger(value.comparison_credits) && nonnegativeInteger(value.compared_subjects) &&
+    nullableGpa(value.baseline_gpa) && nullableGpa(value.comparison_gpa) && nullableNumber(value.growth) &&
+    (value.growth === null || Math.abs(Number(value.growth)) <= 4) && typeof value.perfect_gpa === "boolean";
+}
 function nullableText(value: unknown) { return value === null || typeof value === "string"; }
 function timestamp(value: unknown): value is string { return typeof value === "string" && Number.isFinite(Date.parse(value)); }
 function nullableTimestamp(value: unknown) { return value === null || timestamp(value); }
@@ -45,16 +61,17 @@ function wallet(value: unknown): value is QuizState["wallet"] {
 function rankingRow(value: unknown): value is RankingRow {
   return record(value) && number(value.rank) && Number.isInteger(value.rank) && value.rank > 0 &&
     typeof value.user_id === "string" && typeof value.display_name === "string" &&
-    nullableText(value.group_name) && nullableText(value.university_name) && number(value.gpa) &&
-    number(value.graded_credits) && typeof value.perfect_gpa === "boolean" &&
-    nullableNumber(value.growth) && nullableNumber(value.baseline_gpa);
+    nullableText(value.group_name) && nullableText(value.university_name) && gpa(value.gpa) && coverage(value);
 }
 function home(value: unknown): value is GamificationHome {
-  if (!record(value) || value.period_days !== 30 || !record(value.me) || !record(value.rankings)) return false;
+  if (!record(value) || value.basis !== "weekly_v1" || !record(value.period) || !record(value.me) || !record(value.rankings)) return false;
+  const period = value.period;
+  if (!academicYear(period.academic_year) || ![1, 2].includes(Number(period.term)) || typeof period.term !== "number" ||
+    !number(period.week) || !Number.isInteger(period.week) || period.week < 1 || period.week > 14 ||
+    period.previous_week !== (period.week === 1 ? null : period.week - 1)) return false;
   const me = value.me;
   return typeof me.user_id === "string" && typeof me.display_name === "string" && typeof me.ranking_enabled === "boolean" &&
-    nullableNumber(me.gpa) && number(me.graded_credits) && typeof me.perfect_gpa === "boolean" &&
-    nullableNumber(me.growth) && nullableNumber(me.baseline_gpa) && nullableTimestamp(me.history_started_at) &&
+    nullableGpa(me.gpa) && coverage(me) &&
     Array.isArray(value.rankings.gpa) && value.rankings.gpa.every(rankingRow) &&
     Array.isArray(value.rankings.growth) && value.rankings.growth.every(rankingRow);
 }
@@ -82,19 +99,46 @@ function parse<T>(value: unknown, validate: (value: unknown) => value is T): T {
   return value;
 }
 
-export async function readGamificationHome(signal?: AbortSignal) {
-  let request = createBrowserSupabaseClient().rpc("gamification_home");
-  if (signal) request = request.abortSignal(signal);
-  const result = await request;
-  if (result.error) throw result.error;
-  return parse(result.data, home);
+function periodArgs(period: RankingPeriodInput = {}) {
+  if ((period.academic_year !== undefined && !academicYear(period.academic_year)) ||
+    (period.term !== undefined && period.term !== 1 && period.term !== 2) ||
+    (period.week !== undefined && (!Number.isInteger(period.week) || period.week < 1 || period.week > 14))) {
+    invalid("Выберите учебный год в формате 2026-2027, полугодие и неделю от 1 до 14.");
+  }
+  return {
+    ...(period.academic_year === undefined ? {} : { p_academic_year: period.academic_year }),
+    ...(period.term === undefined ? {} : { p_term: period.term }),
+    ...(period.week === undefined ? {} : { p_week: period.week }),
+  };
 }
-export async function setRankingParticipation(enabled: boolean, signal?: AbortSignal) {
-  let request = createBrowserSupabaseClient().rpc("gamification_set_ranking", { p_enabled: enabled });
+function selectedHome(value: unknown, period: RankingPeriodInput | undefined) {
+  const result = parse(value, home);
+  if (period && Object.entries(period).some(([key, value]) => value !== undefined && result.period[key as keyof RankingPeriodInput] !== value)) {
+    throw new Error("Ranking period does not match the request");
+  }
+  return result;
+}
+
+export async function readGamificationHome(signal?: AbortSignal, period?: RankingPeriodInput) {
+  const args = periodArgs(period);
+  signal?.throwIfAborted();
+  let request = createBrowserSupabaseClient().rpc("weekly_gamification_home", args);
   if (signal) request = request.abortSignal(signal);
   const result = await request;
   if (result.error) throw result.error;
-  return parse(result.data, home);
+  signal?.throwIfAborted();
+  return selectedHome(result.data, period);
+}
+export async function setRankingParticipation(enabled: boolean, signal?: AbortSignal, period?: RankingPeriodInput) {
+  if (typeof enabled !== "boolean") invalid("Подтвердите выбор участия в недельных рейтингах.");
+  const args = { p_enabled: enabled, ...periodArgs(period) };
+  signal?.throwIfAborted();
+  let request = createBrowserSupabaseClient().rpc("weekly_gamification_set_ranking", args);
+  if (signal) request = request.abortSignal(signal);
+  const result = await request;
+  if (result.error) throw result.error;
+  signal?.throwIfAborted();
+  return selectedHome(result.data, period);
 }
 async function quizRequest(name: "quiz_state" | "quiz_join" | "quiz_leave", signal?: AbortSignal) {
   let request = createBrowserSupabaseClient().rpc(name);
