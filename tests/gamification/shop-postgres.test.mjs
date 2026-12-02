@@ -36,6 +36,14 @@ async function beginUser(name, user = users[0]) {
 const purchase = async (client, item = "frame-mono", key = randomUUID(), price = 30) =>
   (await client.query("select public.shop_purchase($1,$2,$3) as result", [item, key, price])).rows[0].result;
 
+async function saveGradebook(client, subjectId, mark = 100) {
+  const weeks = Array.from({ length: 14 }, (_, week) => ({
+    week_number: week + 1, lecture: mark, practice: mark, srsp: mark,
+  }));
+  return (await client.query("select public.weekly_gradebook_save($1,$2,$3,$3,$3) as gradebook",
+    [subjectId, JSON.stringify(weeks), mark])).rows[0].gradebook;
+}
+
 // Assert genuine overlap: second backend must be waiting on a database lock.
 async function waitForLock(client) {
   for (let attempt = 0; attempt < 150; attempt++) {
@@ -201,21 +209,82 @@ describe("coin shop real PostgreSQL transaction races", { skip: !enabled, concur
     assert.deepEqual(await wallet(owner), { coins: 0, xp: 125 });
   });
 
-  test("future GPA XP arithmetic UPSERT and purchase do not overwrite each other", async () => {
-    // GPA RPC belongs to Kanat and is not present yet. Exercise its contracted
-    // wallet arithmetic with owner SQL, without claiming to test that future RPC.
-    await fund(owner, users[0], 30, 75);
-    const first = await beginUser("shop-before-gpa");
-    await purchase(first);
-    const second = await connect("shop-gpa-wallet-upsert");
-    await second.query("begin");
-    const pending = second.query(`insert into private.quiz_wallets(user_id,coins,xp) values ($1,0,150)
-      on conflict (user_id) do update set xp=quiz_wallets.xp+excluded.xp`, [users[0]]);
+  for (const firstAction of ["purchase", "grades"]) {
+    test(`real purchase and weekly GPA award preserve the wallet when ${firstAction} locks it first`, async () => {
+      const match = await pendingFinalRound(owner);
+      await owner.query("select private.quiz_finish($1)", [match]);
+      assert.deepEqual(await wallet(owner), { coins: 30, xp: 50 });
+      const setup = await beginUser("shop-gpa-subject");
+      const subject = (await setup.query(`
+        insert into public.student_subjects (subject_id, academic_year, semester)
+        values ('math','2026-2027',3) returning id
+      `)).rows[0];
+      await setup.query("commit");
+
+      const shopper = await beginUser("shop-gpa-purchase");
+      const grader = await beginUser("shop-gpa-gradebook");
+      const buy = async () => {
+        const result = await purchase(shopper);
+        assert.equal(result.status, "purchased");
+        assert.equal(result.state.wallet.coins, 0);
+        assert.equal(result.state.wallet.xp, firstAction === "purchase" ? 50 : 550);
+      };
+      const grade = async () => {
+        const result = await saveGradebook(grader, subject.id);
+        assert.equal(result.grade_points, 4);
+      };
+      const [[firstClient, first], [secondClient, second]] = firstAction === "purchase"
+        ? [[shopper, buy], [grader, grade]]
+        : [[grader, grade], [shopper, buy]];
+      await first();
+      const pending = second();
+      await waitForLock(secondClient);
+      await firstClient.query("commit");
+      await pending;
+      await secondClient.query("commit");
+
+      const retry = await beginUser("shop-gpa-gradebook-retry");
+      await saveGradebook(retry, subject.id);
+      const { result } = (await retry.query("select public.experience_summary() as result")).rows[0];
+      assert.deepEqual(
+        [result.total_xp, result.quiz_xp, result.gpa_xp, result.current_gpa],
+        [550, 50, 500, 4],
+      );
+      assert.ok(result.milestones.every((milestone) => milestone.awarded_at));
+      await retry.query("commit");
+      assert.deepEqual(await wallet(owner), { coins: 0, xp: 550 });
+      assert.deepEqual(await counts(owner), { user_inventory: 1, shop_purchases: 1, shop_requests: 1 });
+    });
+  }
+
+  test("concurrent grades for two subjects evaluate the combined GPA and award each milestone once", async () => {
+    const setup = await beginUser("gpa-subjects");
+    const { rows } = await setup.query(`
+      insert into public.student_subjects(subject_id, academic_year, semester)
+      values ('math','2026-2027',3),('english','2026-2027',3) returning id, subject_id
+    `);
+    await setup.query("commit");
+    const math = rows.find((row) => row.subject_id === "math").id;
+    const english = rows.find((row) => row.subject_id === "english").id;
+
+    const first = await beginUser("gpa-math");
+    const second = await beginUser("gpa-english");
+    await saveGradebook(first, math, 80);
+    const pending = saveGradebook(second, english);
     await waitForLock(second);
     await first.query("commit");
     await pending;
     await second.query("commit");
-    assert.deepEqual(await wallet(owner), { coins: 0, xp: 225 });
+
+    const retry = await beginUser("gpa-retry");
+    await saveGradebook(retry, english);
+    const { result } = (await retry.query("select public.experience_summary() as result")).rows[0];
+    assert.equal(result.current_gpa, 3.5);
+    assert.equal(result.graded_credits, 6);
+    assert.deepEqual(result.milestones.filter((item) => item.awarded_at).map((item) => item.milestone_key),
+      ["2", "3", "3.5"]);
+    await retry.query("commit");
+    assert.deepEqual(await wallet(owner), { coins: 0, xp: 300 });
   });
 
   test("a concurrent price update commits first and requires fresh confirmation without debit", async () => {
