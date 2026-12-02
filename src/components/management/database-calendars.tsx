@@ -8,6 +8,7 @@ import { readCalendars, readCalendarTerm, saveCalendarMetadata, saveCalendarSour
 import { canManageUniversity, managementErrorMessage, type readCatalog } from "@/lib/data/catalog";
 import type { Account } from "@/lib/data/profile";
 import type { Tables } from "@/lib/database";
+import { readAcademicYears, type AcademicYear } from "@/lib/data/academic-years";
 
 type Catalog = Awaited<ReturnType<typeof readCatalog>>;
 
@@ -17,23 +18,33 @@ export function DatabaseCalendars({ account, catalog }: { account: Account; cata
   const university = universities.find((item) => item.id === chosen) ?? universities[0];
   const [year, setYear] = useState("2026-2027");
   const [yearError, setYearError] = useState("");
+  const [years, setYears] = useState<AcademicYear[]>([]);
+  const [yearAttempt, setYearAttempt] = useState(0);
+  useEffect(() => {
+    const abort = new AbortController();
+    void readAcademicYears(abort.signal).then((items) => {
+      if (!abort.signal.aborted) {
+        setYears(items); setYearError("");
+        setYear((current) => items.some((item) => item.id === current) ? current : items[0]?.id ?? "");
+      }
+    }).catch(() => { if (!abort.signal.aborted) setYearError("Не удалось загрузить учебные годы."); });
+    return () => abort.abort();
+  }, [yearAttempt]);
   return <section className="min-w-0 space-y-4" aria-labelledby="database-calendars-title">
     <h2 id="database-calendars-title" className="text-xl font-semibold">Академический календарь</h2>
     <p className="text-sm text-muted">Календарь связан с вузом, учебным годом и программой или курсом. Студенческий экран читает эти же записи из базы.</p>
     {!university ? <EmptyState title="Нет доступных вузов" description="Для редактирования календаря модератору нужны назначенные группы или созданный им вуз." /> : <>
       <Card className="grid gap-4 sm:grid-cols-2">
         <Field label="Вуз календаря" htmlFor="database-calendar-university"><Select id="database-calendar-university" value={university.id} onChange={(event) => setChosen(event.target.value)}>{universities.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
-        <form className="space-y-3" onSubmit={(event) => {
-          event.preventDefault();
-          const value = String(new FormData(event.currentTarget).get("year"));
-          if (!/^\d{4}-\d{4}$/.test(value) || Number(value.slice(5)) !== Number(value.slice(0, 4)) + 1) { setYearError("Укажите два соседних года, например 2026-2027."); return; }
-          setYearError(""); setYear(value);
-        }}>
-          <Field label="Учебный год" htmlFor="database-calendar-year" error={yearError}><Input id="database-calendar-year" name="year" defaultValue={year} required pattern="[0-9]{4}-[0-9]{4}" aria-invalid={Boolean(yearError)} aria-describedby={yearError ? "database-calendar-year-error" : undefined} /></Field>
-          <Button type="submit" variant="secondary">Показать календарь</Button>
-        </form>
+        <div className="space-y-3">
+          <Field label="Учебный год" htmlFor="database-calendar-year"><Select id="database-calendar-year" value={year} disabled={!years.length} onChange={(event) => setYear(event.target.value)}>
+            {!years.length && <option value={year}>Загрузка годов…</option>}
+            {years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </Select></Field>
+          {yearError && <div><p role="alert">{yearError}</p><Button variant="secondary" onClick={() => setYearAttempt((value) => value + 1)}>Повторить</Button></div>}
+        </div>
       </Card>
-      <CalendarRecords key={`${university.id}:${year}`} university={university} year={year} account={account} />
+      {years.some((item) => item.id === year) && <CalendarRecords key={`${university.id}:${year}`} university={university} year={year} account={account} />}
     </>}
   </section>;
 }

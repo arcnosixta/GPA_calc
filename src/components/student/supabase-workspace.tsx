@@ -3,24 +3,22 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Card, Field, Input, PageHeader } from "@/components/ui";
+import { Button, Card, Field, Select, PageHeader } from "@/components/ui";
 import { WorkspaceShell } from "@/components/layout/app-shell";
 import { SupabaseProfileForm } from "@/components/auth/supabase-profile-form";
 import { PersonalProfile } from "@/components/profile/personal-profile";
-import { ExperienceCard } from "@/components/gamification/experience-card";
-import { dataErrorMessage } from "@/lib/data/errors";
+import { LevelProgress } from "@/components/gamification/level-progress";
+import { dataErrorMessage, SessionExpiredError } from "@/lib/data/errors";
 import { readAccount, readProfileCatalog, type Account, type ProfileCatalog } from "@/lib/data/profile";
-import { readStudyData, validateYear, type StudyData, type StudentResult } from "@/lib/data/student";
+import { readStudyData, type StudyData } from "@/lib/data/student";
+import { readAcademicYears, type AcademicYear } from "@/lib/data/academic-years";
+import { readWeeklyProgress } from "@/lib/data/weekly-progress";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { resolveWorkspaceView, siteRoutes } from "@/lib/site-routes";
-import { calculateGpa, earnsCredits } from "./integration-adapter";
 import { SupabaseAssessment } from "./supabase-assessment";
-import { SupabasePlanSetup } from "./supabase-plan-setup";
-import { SupabaseCalendar } from "./supabase-calendar";
-import { SubjectListFilters } from "./subject-list-filters";
-import { WeeklyGpaOverview } from "./weekly-gpa-overview";
+import { LearningOverview } from "./learning-overview";
 
-type Loaded = { account: Account; catalog: ProfileCatalog; study: StudyData };
+type Loaded = { account: Account; catalog: ProfileCatalog; study: StudyData; years: AcademicYear[]; weekly: Awaited<ReturnType<typeof readWeeklyProgress>> };
 
 function hasCompleteProfile(account: Account) {
   return Boolean(account.profile.first_name.trim() && account.profile.last_name.trim() && account.profile.group_id);
@@ -45,12 +43,19 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       if (!account) { router.replace("/login"); return; }
       accountIdentity.current = account.user.id;
       const view = resolveWorkspaceView(pathname, account.role, hasCompleteProfile(account));
-      const [catalog, study] = await Promise.all([
+      const needsStudy = view === "study" && pathname !== "/profile";
+      const [catalog, years, learning] = await Promise.all([
         readProfileCatalog(),
-        view === "study" && pathname !== "/profile" ? readStudyData() :
-          Promise.resolve<StudyData>({ results: [], forecasts: [], subjects: [], semesters: [], plans: [], groupSync: null }),
+        needsStudy ? readAcademicYears() : Promise.resolve<AcademicYear[]>([]),
+        needsStudy ? (async () => {
+          const study = await readStudyData();
+          const weekly = await readWeeklyProgress(study.results.flatMap((row) => row.id ? [row.id] : []), account.user.id);
+          return { study, weekly };
+        })() : Promise.resolve({ study: { results: [], forecasts: [], subjects: [], semesters: [], plans: [], groupSync: null } as StudyData, weekly: { books: [], weeks: [] } }),
       ]);
-      if (request === generation.current) setState({ account, catalog, study });
+      const confirmed = await readAccount();
+      if (!confirmed || confirmed.user.id !== account.user.id) throw new SessionExpiredError();
+      if (request === generation.current) setState({ account, catalog, years, ...learning });
     } catch (error) { if (request === generation.current) setError(dataErrorMessage(error)); }
     finally {
       if (request === generation.current) {
@@ -94,12 +99,13 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
     const account = await readAccount();
     if (!account || account.user.id !== state?.account.user.id) { await reload(); throw new Error("Account changed"); }
     const study = await readStudyData();
-    setState((current) => current && current.account.user.id === account.user.id ? { ...current, study } : current);
+    const weekly = await readWeeklyProgress(study.results.flatMap((row) => row.id ? [row.id] : []), account.user.id);
+    setState((current) => current && current.account.user.id === account.user.id ? { ...current, study, weekly } : current);
   };
-  const today = new Date();
-  const start = today.getMonth() >= 7 ? today.getFullYear() : today.getFullYear() - 1;
+  const dateParts = new Intl.DateTimeFormat("en", { timeZone: "Asia/Almaty", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const today = ["year", "month", "day"].map((type) => dateParts.find((part) => part.type === type)?.value).join("-");
   const requestedYear = search.get("year");
-  const year = requestedYear && /^\d{4}-\d{4}$/.test(requestedYear) && Number(requestedYear.slice(5)) === Number(requestedYear.slice(0, 4)) + 1 ? requestedYear : `${start}-${start + 1}`;
+  const year = state?.years.find((item) => item.id === requestedYear)?.id ?? state?.years.find((item) => item.starts_on <= today && item.ends_on >= today)?.id ?? state?.years[0]?.id ?? "";
 
   const view = state ? resolveWorkspaceView(pathname, state.account.role, hasCompleteProfile(state.account)) : null;
   const content = loading ? <p role="status">Восстанавливаем сеанс и загружаем данные…</p> : error ?
@@ -113,7 +119,7 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       <Card><SupabaseProfileForm account={state.account} catalog={state.catalog} onSaved={() => void reload()} /></Card>
     </section> : <>
       <PageHeader title={pathname.startsWith("/subjects/") ? "Результаты предмета" : Object.values(siteRoutes).find((route) => route.path === pathname)?.title ?? "Учебное пространство"} description={`${state.account.profile.first_name} ${state.account.profile.last_name}`} />
-      {pathname !== "/profile" && <YearSelector key={year} year={year} onChange={(value) => router.replace(`${pathname}?year=${value}`)} />}
+      {pathname !== "/profile" && !pathname.startsWith("/subjects/") && <YearSelector year={year} years={state.years} onChange={(value) => router.replace(`${pathname}?year=${value}`)} />}
       <WorkspaceContent key={`${state.account.user.id}:${pathname}:${year}`} pathname={pathname} year={year} state={state} onSaved={refreshStudy} onProfile={() => void reload()} />
     </>;
 
@@ -124,56 +130,23 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
   </WorkspaceShell>}</div>;
 }
 
-function YearSelector({ year, onChange }: { year: string; onChange: (year: string) => void }) {
-  const [error, setError] = useState("");
-  return <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
-    event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get("year"));
-    try { validateYear(value); setError(""); onChange(value); } catch (error) { setError(dataErrorMessage(error)); }
-  }}><Field htmlFor="academic-year" label="Учебный год"><Input id="academic-year" name="year" defaultValue={year} required pattern="[0-9]{4}-[0-9]{4}" /></Field><Button type="submit" variant="secondary">Показать</Button>{error && <p role="alert">{error}</p>}</form>;
+function YearSelector({ year, years, onChange }: { year: string; years: AcademicYear[]; onChange: (year: string) => void }) {
+  return <div className="max-w-sm"><Field htmlFor="academic-year" label="Учебный год"><Select id="academic-year" value={year} disabled={!years.length} onChange={(event) => onChange(event.target.value)}>
+    {!years.length && <option value="">Учебные годы не опубликованы</option>}{years.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+  </Select></Field></div>;
 }
 
 function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathname: string; year: string; state: Loaded; onSaved: () => Promise<void>; onProfile: (profile: Account["profile"]) => void }) {
-  const { account, catalog, study } = state;
-  const group = catalog.groups.find((item) => item.id === account.profile.group_id);
-  const universityId = catalog.programs.find((item) => item.id === group?.program_id)?.university_id;
+  const { account, catalog, study, weekly } = state;
   const rows = study.results.filter((item) => item.academic_year === year);
-  const subjects = rows.map((item) => ({ credits: item.credits ?? 0, grade: item.grade }));
-  const cumulative = calculateGpa(study.results.map((item) => ({ credits: item.credits ?? 0, grade: item.grade })));
-  const projected = calculateGpa(rows.map((item) => ({ credits: item.credits ?? 0, grade: study.forecasts.find((forecast) => forecast.student_subject_id === item.id)?.grade ?? item.grade })));
   if (pathname === "/profile") return <PersonalProfile account={account} catalog={catalog} onProfileSaved={onProfile}
-    experience={<ExperienceCard key={account.user.id} userId={account.user.id} />} />;
-  if (pathname === "/setup") return <SupabasePlanSetup data={study} year={year} groupId={account.profile.group_id!} onSaved={onSaved} />;
+    experience={<LevelProgress key={account.user.id} userId={account.user.id} />} />;
   if (pathname.startsWith("/subjects/")) {
     const result = study.results.find((item) => item.id === pathname.split("/").pop());
     if (!result) return <Card><p>Предмет не найден в вашем личном плане.</p><Link href="/subjects" className="underline">Вернуться к предметам</Link></Card>;
-    return <><Card><h2 className="text-xl font-semibold break-words">{result.title}</h2><p>{result.academic_year} · семестр {result.semester} · {result.credits} кр.</p></Card><SupabaseAssessment result={result} forecast={study.forecasts.find((item) => item.student_subject_id === result.id)?.grade} onSaved={onSaved} /></>;
+    return <><Card><h2 className="text-xl font-semibold break-words">{result.title}</h2><p>{result.academic_year} · семестр {result.semester} · {result.credits} кр.</p></Card><SupabaseAssessment result={result} onSaved={onSaved} /></>;
   }
   if (!["/dashboard", "/subjects", "/progress", "/progress/simulator", "/progress/goals"].includes(pathname)) return <Card><p>Этот раздел ещё не подключён к личному аккаунту.</p><Link href="/dashboard" className="underline">Вернуться на главную</Link></Card>;
-  return <>
-    <div className="grid gap-4 sm:grid-cols-3">{[["GPA за год", calculateGpa(subjects)?.toFixed(2) ?? "—"], ["Общий GPA", cumulative?.toFixed(2) ?? "—"], ["Освоено кредитов за год", String(subjects.filter((item) => earnsCredits(item.grade)).reduce((sum, item) => sum + item.credits, 0))]].map(([title, value]) => <Card key={title}><h2 className="text-sm text-muted">{title}</h2><p className="mt-2 text-3xl font-semibold">{value}</p></Card>)}</div>
-    <Card className="space-y-3"><h2 className="text-lg font-semibold">Прогноз GPA за год: {projected?.toFixed(2) ?? "—"}</h2><p className="text-sm text-muted">Используются сохранённые предположения, а для остальных предметов — фактические оценки. Прогноз не изменяет результаты. FX и F участвуют в GPA, но не дают освоенных кредитов.</p></Card>
-    {pathname.startsWith("/progress") && <Card className="space-y-3"><h2 className="text-lg font-semibold">Прогресс по семестрам</h2>{[...new Set(rows.map((item) => item.semester))].map((semester) => <p key={semester}>Семестр {semester}: GPA {calculateGpa(rows.filter((item) => item.semester === semester).map((item) => ({ credits: item.credits ?? 0, grade: item.grade })))?.toFixed(2) ?? "—"}</p>)}</Card>}
-    {pathname === "/progress" && <WeeklyGpaOverview key={`${account.user.id}:${year}`} subjects={rows.filter((item): item is StudentResult & { id: string; semester: number } => Boolean(item.id) && item.semester !== null)} />}
-    <Card className="space-y-4">
-      <h2 className="text-lg font-semibold">Предметы · {year}</h2>
-      {!rows.length ? <p>План пока пуст. Добавьте первый предмет из каталога.</p> : pathname === "/subjects" ? (
-        <SubjectListFilters subjects={rows}>{(filtered) => <StudyResultsList rows={filtered} year={year} />}</SubjectListFilters>
-      ) : <StudyResultsList rows={rows} year={year} />}
-      <Link className="inline-block underline" href={`/setup?year=${year}`}>Добавить предмет</Link>
-    </Card>
-    {pathname === "/dashboard" && universityId && <SupabaseCalendar key={`${universityId}:${year}`} universityId={universityId} year={year} />}
-  </>;
-}
-
-function StudyResultsList({ rows, year }: { rows: StudentResult[]; year: string }) {
-  return <ul className="divide-y divide-border">{rows.map((item) => (
-    <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-      <div className="min-w-0">
-        <Link className="break-words font-semibold underline underline-offset-4" href={`/subjects/${item.id}?year=${year}`}>{item.title}</Link>
-        <p className="mt-1 text-sm text-muted">{item.code ? `${item.code} · ` : ""}Семестр {item.semester} · {item.credits} кр.</p>
-      </div>
-      <span>{item.grade ?? "Нет оценки"} · {item.final_score ?? "—"}</span>
-    </li>
-  ))}</ul>;
+  const subjects = rows.flatMap((item) => item.id && item.semester !== null && item.credits !== null ? [{ id:item.id, title:item.title ?? "Предмет", semester:item.semester, credits:item.credits, grade:item.grade }] : []);
+  return <LearningOverview subjects={subjects} books={weekly.books} weeks={weekly.weeks} year={year} pathname={pathname} />;
 }
