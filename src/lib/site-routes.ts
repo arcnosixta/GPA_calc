@@ -35,7 +35,7 @@ export const siteRoutes = {
   history: { path: "/management/history", title: "Архив успеваемости", summary: "Результаты, кредиты и GPA за прошлые учебные годы и семестры.", phase: "mvp", owner: "koishyman", section: "management" },
   progress: { path: "/progress", title: "Прогресс", summary: "История успеваемости и личное планирование.", phase: "after-mvp", owner: "akylbek", section: "progress" },
   goals: { path: "/progress/goals", title: "Учебные цели", summary: "Личная цель по результатам обучения.", phase: "after-mvp", owner: "akylbek", section: "progress" },
-  simulator: { path: "/progress/simulator", title: "Симулятор оценок", summary: "Будущие оценки отдельно от реальных результатов.", phase: "after-mvp", owner: "akylbek", section: "progress" },
+  simulator: { path: "/progress/simulator", title: "Прогноз успеваемости", summary: "Ожидаемый результат по динамике настоящих недельных баллов.", phase: "after-mvp", owner: "akylbek", section: "progress" },
   chats: { path: "/chats", title: "Чаты", summary: "Общение по группе и предметам.", phase: "after-mvp", owner: "akylbek", section: "community" },
   groupChat: { path: "/chats/group", title: "Чат группы", summary: "Макет общего пространства учебной группы.", phase: "after-mvp", owner: "akylbek", section: "community" },
   subjectChat: { path: "/chats/subject", title: "Чат предмета", summary: "Макет обсуждения учебного предмета.", phase: "after-mvp", owner: "akylbek", section: "community" },
@@ -65,11 +65,12 @@ export const phaseLabels: Record<RoutePhase, string> = {
   "after-chats": "После чатов",
 };
 
-export const workspacePrimaryRoutes = ["dashboard", "profile", "setup", "subjects", "gamification"] as const;
+export const workspacePrimaryRoutes = ["dashboard", "profile", "subjects", "gamification"] as const;
 export const catalogRoutes = ["universities", "programs", "groups", "semesters", "studyPlans", "users", "history"] as const;
 
 export const redirectRoutes = {
   home: "login",
+  setup: "subjects",
   competitions: "gamification",
   challenge: "gamification",
   achievements: "gamification",
