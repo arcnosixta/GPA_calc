@@ -17,7 +17,7 @@ function adapter(options = {}) {
   const client = {
     auth: {
       async getSession() { return { data: { session: user ? { access_token: `token-${user}` } : null }, error: null }; },
-      async getUser(token) {
+      async getUser(token = `token-${user}`) {
         const authenticated = token.slice("token-".length);
         options.onVerify?.({ user: authenticated, changeUser(value) { user = value; } });
         return { data: { user: { id: authenticated } }, error: null };
@@ -56,8 +56,8 @@ test("apply sends the full nullable selection with pinned identity and confirms 
   const signal = new AbortController().signal;
   const result = await api.saveProfileCustomization("account-a", { avatar_media_id: null, frame_item_id: "frame-mono", board_item_id: null }, signal);
   assert.equal(result.frame_item_id, "frame-mono");
-  assert.deepEqual(api.calls.map((call) => call.name), ["profile_customization_set", "profile_customization_home"]);
-  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0].args)), { p_avatar_media_id: null, p_frame_item_id: "frame-mono", p_board_item_id: null });
+  assert.deepEqual(api.calls.map((call) => call.name), ["profile_customization_set_v2", "profile_customization_home"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0].args)), { p_avatar_media_id: null, p_frame_item_id: "frame-mono", p_banner_media_id: null, p_display_item_ids: [] });
   assert.ok(api.calls.every((call) => call.headers.Authorization === "Bearer token-account-a" && call.signal === signal));
 });
 
@@ -82,7 +82,7 @@ test("server rejection and aborted sessions never report success or call the sho
   const failure = { code: "42501", message: "PROFILE_FRAME_NOT_OWNED" };
   const api = adapter({ rpc: () => ({ data: null, error: failure }) });
   await assert.rejects(api.saveProfileCustomization("account-a", { ...initial, frame_item_id: "frame-ruby" }), (error) => error === failure);
-  assert.deepEqual(api.calls.map((call) => call.name), ["profile_customization_set"]);
+  assert.deepEqual(api.calls.map((call) => call.name), ["profile_customization_set_v2"]);
   assert.match(api.profileCosmeticsError(failure), /ещё не куплена/);
   const aborted = adapter(); const controller = new AbortController(); controller.abort();
   await assert.rejects(aborted.saveProfileCustomization("account-a", initial, controller.signal), /Aborted/);

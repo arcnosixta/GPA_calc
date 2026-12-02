@@ -4,15 +4,16 @@ import { readAvatarBody, validateAvatar, type VerifiedAvatar } from "./validatio
 
 export type AvatarMedia = {
   id: string; original_path: string; poster_path: string | null;
-  format: "jpeg" | "png" | "gif";
+  format: "jpeg" | "png" | "gif"; purpose?: "avatar" | "banner";
 };
-export type AvatarHome = { user_id: string; gif_allowed: boolean; media: AvatarMedia[] };
+export type AvatarHome = { user_id: string; gif_allowed: boolean; banner_allowed?: boolean; media: AvatarMedia[] };
 export type AvatarPaths = { original_path: string; poster_path: string | null };
 export type AvatarServices = {
   authenticate(): Promise<string | null>;
   home(): Promise<AvatarHome>;
   upload(path: string, bytes: Buffer, contentType: string): Promise<void>;
-  register(userId: string, mediaId: string, paths: AvatarPaths, image: VerifiedAvatar): Promise<void>;
+  register(userId: string, mediaId: string, paths: AvatarPaths, image: VerifiedAvatar, purpose?: "avatar" | "banner"): Promise<void>;
+  publicMedia?(targetUserId: string, mediaId: string): Promise<AvatarMedia>;
   discard(userId: string, mediaId: string): Promise<AvatarPaths | null>;
   remove(paths: string[]): Promise<void>;
   sign(path: string, expiresIn: number): Promise<string>;
@@ -69,23 +70,31 @@ export async function handleAvatarRequest(request: Request, services: AvatarServ
       }
       return Response.json({ deleted: paths !== null }, { headers: HEADERS });
     }
+    const query = new URL(request.url).searchParams;
+    const targetUserId = query.get("targetUserId") ?? userId;
+    if (!UUID.test(targetUserId)) throw new AvatarError(400, "PROFILE_MEDIA_INVALID");
+    if (request.method !== "GET" && targetUserId !== userId) throw new AvatarError(403, "PROFILE_NOT_PUBLIC");
     const home = await services.home();
     if (home.user_id !== userId) throw new AvatarError(401, "PROFILE_ACCOUNT_CHANGED");
     if (request.method === "GET") {
       const id = mediaId(request);
-      const media = home.media.find((item) => item.id === id);
+      const media = targetUserId === userId ? home.media.find((item) => item.id === id) : await services.publicMedia?.(targetUserId, id);
       if (!media) throw new AvatarError(404, "PROFILE_MEDIA_NOT_OWNED");
-      if (media.format === "gif" && !home.gif_allowed) throw new AvatarError(403, "PROFILE_GIF_PERMISSION_REQUIRED");
-      checkPaths(media, userId, id);
+      if (targetUserId === userId && media.format === "gif" && !home.gif_allowed) throw new AvatarError(403, "PROFILE_GIF_PERMISSION_REQUIRED");
+      checkPaths(media, targetUserId, id);
       if (media.format === "gif" && !media.poster_path) throw new AvatarError(503, "PROFILE_UPLOAD_UNAVAILABLE");
-      const expiresIn = 60;
+      const expiresIn = 300;
       const issuedAt = Date.now();
       const url = await services.sign(media.original_path, expiresIn);
       const posterUrl = media.poster_path ? await services.sign(media.poster_path, expiresIn) : null;
       return Response.json({ media_id: id, url, poster_url: posterUrl, expires_at: new Date(issuedAt + expiresIn * 1000).toISOString() }, { headers: HEADERS });
     }
 
-    const image = await validateAvatar(await readAvatarBody(request), home.gif_allowed);
+    const purpose = query.get("purpose") ?? "avatar";
+    if (purpose !== "avatar" && purpose !== "banner") throw new AvatarError(400, "PROFILE_MEDIA_INVALID");
+    if (purpose === "banner" && !home.banner_allowed) throw new AvatarError(403, "PROFILE_BANNER_PERMISSION_REQUIRED");
+    const image = await validateAvatar(await readAvatarBody(request), purpose === "avatar" && home.gif_allowed);
+    if (purpose === "banner" && image.format === "gif") throw new AvatarError(400, "Баннер должен быть статичным JPEG или PNG.");
     const id = randomUUID();
     const directory = `${userId}/${id}/`;
     const paths: AvatarPaths = {
@@ -97,7 +106,7 @@ export async function handleAvatarRequest(request: Request, services: AvatarServ
       await services.upload(paths.original_path, image.bytes, `image/${image.format}`);
       if (image.poster && paths.poster_path) await services.upload(paths.poster_path, image.poster, "image/png");
       registrationStarted = true;
-      await services.register(userId, id, paths, image);
+      await services.register(userId, id, paths, image, purpose);
     } catch (error) {
       try {
         if (registrationStarted) {

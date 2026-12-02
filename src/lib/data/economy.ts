@@ -11,6 +11,7 @@ export type CosmeticItem = {
   price_coins: number; asset_key: string; is_active: boolean;
 };
 export type ShopState = {
+  is_admin?: boolean;
   wallet: { coins: number; xp: number };
   items: CosmeticItem[];
   owned_item_ids: string[];
@@ -51,6 +52,7 @@ function item(value: unknown): value is CosmeticItem {
 }
 export function parseShopState(value: unknown): ShopState {
   if (!record(value) || !record(value.wallet) || !integer(value.wallet.coins) || !integer(value.wallet.xp) ||
+    (value.is_admin !== undefined && typeof value.is_admin !== "boolean") ||
     !Array.isArray(value.items) || !value.items.every(item) ||
     !Array.isArray(value.owned_item_ids) || !value.owned_item_ids.every((id) => typeof id === "string")) {
     throw new Error("SHOP_INVALID_RESPONSE");

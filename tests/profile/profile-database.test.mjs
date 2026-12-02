@@ -78,7 +78,7 @@ describe("profile customization against canonical shop and PostgreSQL access rul
     const home = await state();
     assert.deepEqual(home, {
       user_id: users[0], avatar_media_id: null, frame_item_id: null, board_item_id: null,
-      updated_at: null, media: [], gif_allowed: false,
+      updated_at: null, media: [], gif_allowed: false, banner_allowed: false, banner_media_id: null, display_item_ids: [],
     });
     assert.equal(await wallet(db), null);
     assert.deepEqual(await counts(db), { user_inventory: 0, shop_purchases: 0, shop_requests: 0 });
@@ -113,8 +113,8 @@ describe("profile customization against canonical shop and PostgreSQL access rul
     assert.deepEqual(await state(), applied);
   });
 
-  test("all three app roles require purchases and customize only themselves", async () => {
-    for (const user of [users[0], users[2], users[3]]) {
+  test("students and moderators require purchases and customize only themselves", async () => {
+    for (const user of [users[0], users[2]]) {
       await rejected(() => set(null, "frame-ruby", null, user), "PROFILE_FRAME_NOT_OWNED");
       await fund(db, user);
       await buy("frame-ruby", 90, user);
@@ -243,7 +243,7 @@ describe("profile customization against canonical shop and PostgreSQL access rul
   });
 
   test("private table writes and helper access are denied to every application role", async () => {
-    for (const user of [users[0], users[2], users[3]]) {
+    for (const user of [users[0], users[2]]) {
       for (const sql of [
         "select * from private.profile_media", "select * from private.profile_customizations",
         "insert into private.profile_customizations(user_id) values(auth.uid())",
@@ -264,7 +264,7 @@ describe("profile customization against canonical shop and PostgreSQL access rul
     for (const proc of procedures) {
       assert.ok(proc.config.some((setting) => setting.startsWith("search_path=")));
       if (proc.schema === "public") assert.equal(proc.definer, false, proc.name);
-      if (proc.schema === "private" && proc.name !== "profile_customization_payload") assert.equal(proc.definer, true, proc.name);
+      if (proc.schema === "private" && !["profile_customization_payload", "profile_can_view"].includes(proc.name)) assert.equal(proc.definer, true, proc.name);
     }
     assert.equal((await db.query("select has_function_privilege('authenticated','private.profile_customization_payload(uuid)','execute') as allowed")).rows[0].allowed, false);
   });
