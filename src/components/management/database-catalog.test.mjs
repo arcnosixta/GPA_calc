@@ -99,6 +99,23 @@ test("invalid credits, empty new codes and fractional group years fail before a 
   assert.equal(calls.length, 0);
 });
 
+test("draft subject credits stay null, and assigning credits only writes the catalogue", async () => {
+  const { catalog, calls } = fixture([ok({ id: "draft", credits: null }), ok({ id: "draft", credits: 7 })]);
+  assert.equal(catalog.parseSubjectCredits(""), null);
+  assert.equal(catalog.parseSubjectCredits("  "), null);
+  assert.equal(catalog.parseSubjectCredits("7"), 7);
+  await catalog.createSubject("p", { code: "DRAFT", title: "Предмет", credits: catalog.parseSubjectCredits("") });
+  await catalog.saveSubject("draft", { code: "DRAFT", title: "Предмет", credits: 7 });
+  assert.equal(calls[0].steps[0][1].credits, null);
+  assert.equal(calls[1].steps[0][1].credits, 7);
+  assert.deepEqual(calls.map((item) => item.table), ["subjects", "subjects"]);
+  const invalid = fixture();
+  for (const credits of [0, 31, -1, 1.5, NaN, "", undefined]) {
+    await assert.rejects(invalid.catalog.saveSubject("draft", { code: "DRAFT", title: "Предмет", credits }));
+  }
+  assert.equal(invalid.calls.length, 0);
+});
+
 test("directory retry reads the unique row and cannot silently change its parent or year", async () => {
   const saved = { id: "u", name: "Вуз", created_by: "moderator" };
   const { catalog, calls } = fixture([duplicate, ok(saved)]);

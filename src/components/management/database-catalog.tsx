@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
 import type { Tables } from "@/lib/database";
 import type { Account } from "@/lib/data/profile";
-import { archiveSubject, canManageGroup, canManageSubject, canUseProgram, createSubject, managementErrorMessage, readCatalog, saveSubject, type CatalogData } from "@/lib/data/catalog";
+import { archiveSubject, canManageGroup, canManageSubject, canUseProgram, createSubject, managementErrorMessage, parseSubjectCredits, readCatalog, saveSubject, type CatalogData } from "@/lib/data/catalog";
 
 export function useDatabaseCatalog(account: Account) {
   const [data, setData] = useState<CatalogData | null>(null);
@@ -81,7 +81,7 @@ export function DatabaseCatalog({ account }: { account: Account }) {
           {subjects.map((subject) => {
             const plans = data.plans.filter((plan) => plan.subject_id === subject.id && groups.some((group) => group.id === plan.group_id));
             const allowed = canManageSubject(account, data, subject.id);
-            return <tr key={subject.id}><td className="max-w-64 break-words p-4"><p>{subject.code || "Без кода"}</p><p className="font-semibold">{subject.title}</p>{subject.archived_at && <Badge variant="outline">Архивный</Badge>}</td><td className="p-4">{subject.credits}</td><td className="max-w-52 break-words p-4">{data.programs.find((program) => program.id === subject.program_id)?.name}</td><td className="p-4">{plans.length ? plans.map((plan) => <p key={`${plan.group_id}-${plan.semester}`}>{data.groups.find((group) => group.id === plan.group_id)?.name} · семестр {plan.semester}</p>) : "Не включён"}</td><td className="p-4">
+            return <tr key={subject.id}><td className="max-w-64 break-words p-4"><p>{subject.code || "Без кода"}</p><p className="font-semibold">{subject.title}</p>{subject.archived_at && <Badge variant="outline">Архивный</Badge>}</td><td className="p-4">{subject.credits ?? "Кредиты не заданы"}</td><td className="max-w-52 break-words p-4">{data.programs.find((program) => program.id === subject.program_id)?.name}</td><td className="p-4">{plans.length ? plans.map((plan) => <p key={`${plan.group_id}-${plan.semester}`}>{data.groups.find((group) => group.id === plan.group_id)?.name} · семестр {plan.semester}</p>) : "Не включён"}</td><td className="p-4">
               {allowed ? <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={busy || editing !== null} onClick={() => { setEditing(subject); setMessage(""); }}>Изменить</Button>{!subject.archived_at && <Button variant="ghost" disabled={busy || editing !== null} onClick={() => { setArchiveId(subject.id); setActionError(""); }}>Архивировать</Button>}</div> : <p className="text-muted">Только просмотр</p>}
               {archiveId === subject.id && <div className="mt-3 space-y-3"><p>Архивировать «{subject.title}»? Новые планы не смогут его выбрать.</p><Button disabled={busy} onClick={() => void confirmArchive(subject.id)}>Подтвердить архивирование</Button><Button variant="ghost" disabled={busy} onClick={() => setArchiveId("")}>Отмена</Button></div>}
             </td></tr>;
@@ -103,7 +103,7 @@ function SubjectEditor({ subject, programs, onSaved, onCancel }: { subject: Tabl
     const form = event.currentTarget;
     const values = new FormData(form);
     setBusy(true); setError("");
-    const fields = { title: String(values.get("title") ?? ""), code: String(values.get("code") ?? ""), credits: Number(values.get("credits")) };
+    const fields = { title: String(values.get("title") ?? ""), code: String(values.get("code") ?? ""), credits: parseSubjectCredits(String(values.get("credits") ?? "")) };
     try { onSaved(subject ? await saveSubject(subject.id, fields) : await createSubject(String(values.get("program")), fields)); }
     catch (error) { setError(managementErrorMessage(error)); requestAnimationFrame(() => document.getElementById("database-subject-error")?.focus()); }
     finally { setBusy(false); }
@@ -113,7 +113,7 @@ function SubjectEditor({ subject, programs, onSaved, onCancel }: { subject: Tabl
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Название" htmlFor="database-subject-title"><Input id="database-subject-title" name="title" required maxLength={120} defaultValue={subject?.title ?? ""} aria-describedby={error ? "database-subject-error" : undefined} /></Field>
       <Field label="Код" htmlFor="database-subject-code" hint="Код нового предмета нужен для защиты от повторного добавления."><Input id="database-subject-code" name="code" required={!subject} maxLength={20} defaultValue={subject?.code ?? ""} aria-describedby={`database-subject-code-hint${error ? " database-subject-error" : ""}`} /></Field>
-      <Field label="Кредиты" htmlFor="database-subject-credits"><Input id="database-subject-credits" name="credits" type="number" required min={1} max={30} step={1} defaultValue={subject?.credits ?? 3} aria-describedby={error ? "database-subject-error" : undefined} /></Field>
+      <Field label="Кредиты" htmlFor="database-subject-credits" hint="Целое число от 1 до 30. Пустое поле сохраняет черновик: студент сможет добавить предмет после назначения кредитов."><Input id="database-subject-credits" name="credits" type="number" min={1} max={30} step={1} defaultValue={subject?.credits ?? ""} aria-describedby={`database-subject-credits-hint${error ? " database-subject-error" : ""}`} /></Field>
       <Field label="Направление" htmlFor="database-subject-program" hint={subject ? "Направление существующего предмета не переносится." : undefined}><Select id="database-subject-program" name="program" required disabled={Boolean(subject)} defaultValue={subject?.program_id ?? programs[0]?.id ?? ""} aria-describedby={subject ? "database-subject-program-hint" : undefined}>{programs.map((program) => <option key={program.id} value={program.id}>{program.name}</option>)}</Select></Field>
     </fieldset>
     {error && <p id="database-subject-error" role="alert" tabIndex={-1}>{error}</p>}

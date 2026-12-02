@@ -49,7 +49,7 @@ function PlanPreview({ catalog, groupId, semester }: { catalog: CatalogData; gro
   const changed = selectedIds.length !== savedIds.length || selectedIds.some((id) => !savedIds.includes(id));
 
   return <Card className="min-w-0 space-y-6">
-    <div className="flex flex-wrap items-start justify-between gap-4"><h2 className="text-lg font-semibold">Предметы плана</h2><Badge variant="outline">Выбрано: {selected.length} · Кредиты каталога: {selected.reduce((sum, item) => sum + item.credits, 0)}</Badge></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><h2 className="text-lg font-semibold">Предметы плана</h2><Badge variant="outline">Выбрано: {selected.length} · Задано кредитов: {selected.reduce((sum, item) => sum + (item.credits ?? 0), 0)}{selected.some((item) => item.credits === null) && ` · Без кредитов: ${selected.filter((item) => item.credits === null).length}`}</Badge></div>
     <p className="text-sm text-muted">Предпросмотр. Публикация станет доступна после подключения операции, которая сохраняет весь состав плана за один запрос. Сейчас выбор не записывается в базу.</p>
     {!open && <p className="text-sm text-muted">Семестр закрыт: новые предметы выбирать нельзя. Прежние записи остаются в плане.</p>}
     <fieldset className="min-w-0 space-y-4">
@@ -57,7 +57,7 @@ function PlanPreview({ catalog, groupId, semester }: { catalog: CatalogData; gro
       {!choices.length ? <EmptyState title="Предметов пока нет" description="Добавьте предметы этого направления в каталог." /> : choices.map((subject) => <label key={subject.id} className="flex items-start gap-4 rounded-lg border border-border p-4">
         <input type="checkbox" checked={selectedIds.includes(subject.id)} disabled={(!open || Boolean(subject.archived_at)) && !savedIds.includes(subject.id)}
           className="mt-1 size-4 shrink-0 accent-black" onChange={(event) => setSelectedIds(event.target.checked ? [...selectedIds, subject.id] : selectedIds.filter((id) => id !== subject.id))} />
-        <span className="min-w-0 text-sm"><span className="block wrap-anywhere font-semibold">{subject.title}</span><span className="mt-1 block text-muted">{subject.code || "Без кода"} · {subject.credits} кр.{subject.archived_at ? " · архивный, уже есть в плане" : ""}</span></span>
+        <span className="min-w-0 text-sm"><span className="block wrap-anywhere font-semibold">{subject.title}</span><span className="mt-1 block text-muted">{subject.code || "Без кода"} · {subject.credits === null ? "Кредиты не заданы" : `${subject.credits} кр.`}{subject.archived_at ? " · архивный, уже есть в плане" : ""}</span></span>
       </label>)}
     </fieldset>
     <div className="flex flex-wrap gap-4"><Button disabled>Публикация пока недоступна</Button><Button variant="secondary" disabled={!changed} onClick={() => setSelectedIds(savedIds)}>Вернуть сохранённый состав</Button></div>

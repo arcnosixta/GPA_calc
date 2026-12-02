@@ -59,6 +59,9 @@ function DirectoryEditor({ kind, id, data, account, onSaved, onCancel }: { kind:
   const entry = data[kind].find((row) => row.id === id);
   const parents = kind === "programs" ? data.universities.filter((row) => canManageUniversity(account, data, row.id)) : data.programs;
   const parent = entry && ("university_id" in entry ? entry.university_id : "program_id" in entry ? entry.program_id : "");
+  const [selectedParent, setSelectedParent] = useState(parent || parents[0]?.id || "");
+  const selectedProgram = data.programs.find((row) => row.id === selectedParent);
+  const maxStudyYears = data.universities.find((row) => row.id === selectedProgram?.university_id)?.max_study_years ?? 6;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -77,8 +80,8 @@ function DirectoryEditor({ kind, id, data, account, onSaved, onCancel }: { kind:
     <h2 className="text-lg font-semibold">{id ? "Редактирование записи" : "Новая запись"}</h2>
     <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
       <Field label="Название" htmlFor="database-directory-name"><Input id="database-directory-name" name="name" required maxLength={kind === "groups" ? 60 : 120} defaultValue={entry?.name ?? ""} aria-describedby={error ? "database-directory-error" : undefined} /></Field>
-      {kind !== "universities" && <Field label={kind === "programs" ? "Вуз" : "Направление"} htmlFor="database-directory-parent" hint={id ? "Связь существующей записи не изменяется, чтобы сохранить учебные данные." : undefined}><Select id="database-directory-parent" name="parent" required disabled={Boolean(id)} defaultValue={parent || parents[0]?.id || ""} aria-describedby={id ? "database-directory-parent-hint" : error ? "database-directory-error" : undefined}>{parents.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></Field>}
-      {kind === "groups" && <Field label="Курс" htmlFor="database-directory-year"><Input id="database-directory-year" name="year" type="number" min={1} max={6} step={1} required defaultValue={entry && "year" in entry ? entry.year : 1} aria-describedby={error ? "database-directory-error" : undefined} /></Field>}
+      {kind !== "universities" && <Field label={kind === "programs" ? "Вуз" : "Направление"} htmlFor="database-directory-parent" hint={id ? "Связь существующей записи не изменяется, чтобы сохранить учебные данные." : undefined}><Select id="database-directory-parent" name="parent" required disabled={Boolean(id)} value={selectedParent} onChange={(event) => setSelectedParent(event.target.value)} aria-describedby={id ? "database-directory-parent-hint" : error ? "database-directory-error" : undefined}>{parents.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select></Field>}
+      {kind === "groups" && <Field label="Курс" htmlFor="database-directory-year" hint={`Максимум для выбранного вуза: ${maxStudyYears}.`}><Input id="database-directory-year" name="year" type="number" min={1} max={maxStudyYears} step={1} required defaultValue={entry && "year" in entry ? entry.year : 1} aria-describedby={`database-directory-year-hint${error ? " database-directory-error" : ""}`} /></Field>}
     </fieldset>
     {error && <p id="database-directory-error" role="alert" tabIndex={-1}>{error}</p>}
     <div className="flex flex-wrap gap-4"><Button type="submit" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить в базе"}</Button><Button variant="secondary" disabled={busy} onClick={onCancel}>Отмена</Button></div>

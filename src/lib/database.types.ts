@@ -23,6 +23,7 @@ export type Database = {
           status: string
           university_id: string
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           id?: string
@@ -67,6 +68,7 @@ export type Database = {
           university_id: string
           url: string
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           checked_at: string
@@ -101,22 +103,35 @@ export type Database = {
         Row: {
           exam: number | null
           final_score: number | null
+          practice_rk1: number | null
+          practice_rk2: number | null
           rk1: number | null
           rk2: number | null
+          srsp_rk1: number | null
+          srsp_rk2: number | null
           student_subject_id: string
         }
+        ComputedFields: never
         Insert: {
           exam?: number | null
-          final_score?: number | null
+          final_score?: never
+          practice_rk1?: number | null
+          practice_rk2?: number | null
           rk1?: number | null
           rk2?: number | null
+          srsp_rk1?: number | null
+          srsp_rk2?: number | null
           student_subject_id: string
         }
         Update: {
           exam?: number | null
-          final_score?: number | null
+          final_score?: never
+          practice_rk1?: number | null
+          practice_rk2?: number | null
           rk1?: number | null
           rk2?: number | null
+          srsp_rk1?: number | null
+          srsp_rk2?: number | null
           student_subject_id?: string
         }
         Relationships: [
@@ -145,6 +160,7 @@ export type Database = {
           rk2: Json | null
           season: string
         }
+        ComputedFields: never
         Insert: {
           calendar_id: string
           id?: string
@@ -179,6 +195,7 @@ export type Database = {
           snapshot_id: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           gpa?: number | null
           graded_credits: number
@@ -200,6 +217,7 @@ export type Database = {
           ranking_enabled: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ranking_enabled?: boolean
           user_id: string
@@ -215,6 +233,7 @@ export type Database = {
           grade: Database["public"]["Enums"]["letter_grade"]
           student_subject_id: string
         }
+        ComputedFields: never
         Insert: {
           grade: Database["public"]["Enums"]["letter_grade"]
           student_subject_id: string
@@ -246,15 +265,16 @@ export type Database = {
           moderator_id: string
           moderator_role: Database["public"]["Enums"]["app_role"] | null
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           moderator_id: string
-          moderator_role?: Database["public"]["Enums"]["app_role"] | null
+          moderator_role?: never
         }
         Update: {
           group_id?: string
           moderator_id?: string
-          moderator_role?: Database["public"]["Enums"]["app_role"] | null
+          moderator_role?: never
         }
         Relationships: [
           {
@@ -280,6 +300,7 @@ export type Database = {
           id: string
           last_name: string
         }
+        ComputedFields: never
         Insert: {
           first_name?: string
           group_id?: string | null
@@ -308,6 +329,7 @@ export type Database = {
           name: string
           university_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           name: string
@@ -334,6 +356,7 @@ export type Database = {
           number: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           is_active?: boolean
           number: number
@@ -357,6 +380,7 @@ export type Database = {
           subject_id: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           code: string
@@ -401,6 +425,7 @@ export type Database = {
           program_id: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           id?: string
           name: string
@@ -430,6 +455,7 @@ export type Database = {
           semester: number
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           program_id: string
@@ -470,15 +496,16 @@ export type Database = {
         Row: {
           archived_at: string | null
           code: string
-          credits: number
+          credits: number | null
           id: string
           program_id: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           code?: string
-          credits: number
+          credits?: number | null
           id?: string
           program_id: string
           title: string
@@ -486,7 +513,7 @@ export type Database = {
         Update: {
           archived_at?: string | null
           code?: string
-          credits?: number
+          credits?: number | null
           id?: string
           program_id?: string
           title?: string
@@ -505,16 +532,20 @@ export type Database = {
         Row: {
           created_by: string | null
           id: string
+          max_study_years: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_by?: string | null
           id?: string
+          max_study_years?: number
           name: string
         }
         Update: {
           created_by?: string | null
           id?: string
+          max_study_years?: number
           name?: string
         }
         Relationships: []
@@ -524,6 +555,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           role?: Database["public"]["Enums"]["app_role"]
           user_id: string
@@ -546,13 +578,20 @@ export type Database = {
           grade: Database["public"]["Enums"]["letter_grade"] | null
           grade_points: number | null
           id: string | null
+          legacy_rk1: number | null
+          legacy_rk2: number | null
+          practice_rk1: number | null
+          practice_rk2: number | null
           rk1: number | null
           rk2: number | null
           semester: number | null
+          srsp_rk1: number | null
+          srsp_rk2: number | null
           student_id: string | null
           subject_id: string | null
           title: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "student_subjects_semester_fkey"
@@ -579,8 +618,8 @@ export type Database = {
         }
         Returns: undefined
       }
-      backend_health: { Args: never; Returns: string }
-      gamification_home: { Args: never; Returns: Json }
+      backend_health: { Args: Record<PropertyKey, never>; Returns: string }
+      gamification_home: { Args: Record<PropertyKey, never>; Returns: Json }
       gamification_set_ranking: { Args: { p_enabled: boolean }; Returns: Json }
       grade_from_score: {
         Args: { score: number }
@@ -590,9 +629,9 @@ export type Database = {
         Args: { p_choice: number; p_match_id: string; p_round: number }
         Returns: Json
       }
-      quiz_join: { Args: never; Returns: Json }
-      quiz_leave: { Args: never; Returns: Json }
-      quiz_state: { Args: never; Returns: Json }
+      quiz_join: { Args: Record<PropertyKey, never>; Returns: Json }
+      quiz_leave: { Args: Record<PropertyKey, never>; Returns: Json }
+      quiz_state: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       app_role: "student" | "moderator" | "admin"
