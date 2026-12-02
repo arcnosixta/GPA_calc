@@ -16,6 +16,7 @@ import { SupabaseAssessment } from "./supabase-assessment";
 import { SupabasePlanSetup } from "./supabase-plan-setup";
 import { SupabaseCalendar } from "./supabase-calendar";
 import { SubjectListFilters } from "./subject-list-filters";
+import { WeeklyGpaOverview } from "./weekly-gpa-overview";
 
 type Loaded = { account: Account; catalog: ProfileCatalog; study: StudyData };
 
@@ -126,6 +127,7 @@ function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathn
     <div className="grid gap-4 sm:grid-cols-3">{[["GPA за год", calculateGpa(subjects)?.toFixed(2) ?? "—"], ["Общий GPA", cumulative?.toFixed(2) ?? "—"], ["Освоено кредитов за год", String(subjects.filter((item) => earnsCredits(item.grade)).reduce((sum, item) => sum + item.credits, 0))]].map(([title, value]) => <Card key={title}><h2 className="text-sm text-muted">{title}</h2><p className="mt-2 text-3xl font-semibold">{value}</p></Card>)}</div>
     <Card className="space-y-3"><h2 className="text-lg font-semibold">Прогноз GPA за год: {projected?.toFixed(2) ?? "—"}</h2><p className="text-sm text-muted">Используются сохранённые предположения, а для остальных предметов — фактические оценки. Прогноз не изменяет результаты. FX и F участвуют в GPA, но не дают освоенных кредитов.</p></Card>
     {pathname.startsWith("/progress") && <Card className="space-y-3"><h2 className="text-lg font-semibold">Прогресс по семестрам</h2>{[...new Set(rows.map((item) => item.semester))].map((semester) => <p key={semester}>Семестр {semester}: GPA {calculateGpa(rows.filter((item) => item.semester === semester).map((item) => ({ credits: item.credits ?? 0, grade: item.grade })))?.toFixed(2) ?? "—"}</p>)}</Card>}
+    {pathname === "/progress" && <WeeklyGpaOverview key={`${account.user.id}:${year}`} subjects={rows.filter((item): item is StudentResult & { id: string; semester: number } => Boolean(item.id) && item.semester !== null)} />}
     <Card className="space-y-4">
       <h2 className="text-lg font-semibold">Предметы · {year}</h2>
       {!rows.length ? <p>План пока пуст. Добавьте первый предмет из каталога.</p> : pathname === "/subjects" ? (
