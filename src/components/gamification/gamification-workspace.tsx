@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
-import { readGamificationHome, setRankingParticipation, type GamificationHome } from "@/lib/data/gamification";
-import { dataErrorMessage } from "@/lib/data/errors";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Badge, Button, Card, Field, Input, PageHeader, Select, buttonStyles } from "@/components/ui";
+import { readGamificationHome, setRankingParticipation, type GamificationHome, type RankingPeriodInput } from "@/lib/data/gamification";
+import { dataErrorMessage, SessionExpiredError } from "@/lib/data/errors";
+import { readAccount } from "@/lib/data/profile";
 import { PerfectGpaBadge, RankingPanels } from "./ranking-panels";
 import { ExperienceCard } from "./experience-card";
 import { QuizPanel } from "./quiz-panel";
@@ -18,8 +19,16 @@ export function GamificationWorkspace() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [request, setRequest] = useState<{ period?: RankingPeriodInput; revision: number }>({ revision: 0 });
+  const [year, setYear] = useState("");
+  const [term, setTerm] = useState<1 | 2>(1);
+  const [week, setWeek] = useState(1);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState("");
+  const [accountRevision, setAccountRevision] = useState(0);
   const mutation = useRef<AbortController | null>(null);
+  const reading = useRef<AbortController | null>(null);
+  const generation = useRef(0);
   const requestedTab = useSearchParams().get("tab");
   const tab = tabs.find((item) => item.id === requestedTab)?.id ?? "rankings";
   const [walletRevision, setWalletRevision] = useState(0);
@@ -46,37 +55,76 @@ export function GamificationWorkspace() {
     document.getElementById(`gamification-tab-${tabs[next].id}`)?.focus();
   }
 
+  // The game needs only account identity and stays mounted during ranking reloads/errors.
   useEffect(() => {
     const abort = new AbortController();
-    let active = true;
+    async function loadAccount() {
+      try {
+        const account = await readAccount(abort.signal);
+        if (!account) throw new SessionExpiredError();
+        if (!abort.signal.aborted) { setUserId(account.user.id); setAccountError(""); }
+      } catch (cause) {
+        if (!abort.signal.aborted) { setUserId(null); setAccountError(dataErrorMessage(cause)); }
+      }
+    }
+    void loadAccount();
+    return () => abort.abort();
+  }, [accountRevision]);
+
+  useEffect(() => {
+    const abort = new AbortController(), version = ++generation.current;
+    reading.current = abort;
     async function load() {
       setLoading(true);
       try {
-        const result = await readGamificationHome(abort.signal);
-        if (active) { setHome(result); setError(""); }
-      } catch (cause) { if (active) setError(dataErrorMessage(cause)); }
-      finally { if (active) setLoading(false); }
+        const result = await readGamificationHome(abort.signal, request.period);
+        if (!abort.signal.aborted && version === generation.current) {
+          setHome(result); setError("");
+          setYear(result.period.academic_year); setTerm(result.period.term); setWeek(result.period.week);
+        }
+      } catch (cause) {
+        if (!abort.signal.aborted && version === generation.current) { setHome(null); setError(dataErrorMessage(cause)); }
+      } finally { if (!abort.signal.aborted && version === generation.current) setLoading(false); }
     }
     void load();
-    return () => { active = false; abort.abort(); mutation.current?.abort(); };
-  }, [revision]);
+    return () => { abort.abort(); mutation.current?.abort(); };
+  }, [request]);
+
+  function reload(period = home?.period ?? request.period) {
+    ++generation.current;
+    reading.current?.abort(); mutation.current?.abort();
+    setHome(null); setError(""); setLoading(true); setSaving(false);
+    setRequest((current) => ({ period, revision: current.revision + 1 }));
+  }
+
+  function selectPeriod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (!/^\d{4}-\d{4}$/.test(year) || Number(year.slice(5)) !== Number(year.slice(0, 4)) + 1) {
+      setError("Укажите учебный год в формате 2026-2027: второй год должен следовать за первым.");
+      return;
+    }
+    reload({ academic_year: year, term, week });
+  }
 
   async function changeParticipation() {
     if (!home || mutation.current || loading) return;
-    const abort = new AbortController();
-    mutation.current = abort;
-    setSaving(true);
+    const abort = new AbortController(), version = generation.current;
+    mutation.current = abort; setSaving(true);
     try {
-      const result = await setRankingParticipation(!home.me.ranking_enabled, abort.signal);
-      if (!abort.signal.aborted) { setHome(result); setError(""); }
-    } catch (cause) { if (!abort.signal.aborted) setError(dataErrorMessage(cause)); }
-    finally { mutation.current = null; if (!abort.signal.aborted) setSaving(false); }
+      const result = await setRankingParticipation(!home.me.ranking_enabled, abort.signal, home.period);
+      if (!abort.signal.aborted && version === generation.current) { setHome(result); setError(""); }
+    } catch (cause) { if (!abort.signal.aborted && version === generation.current) setError(dataErrorMessage(cause)); }
+    finally {
+      if (mutation.current === abort) mutation.current = null;
+      if (!abort.signal.aborted && version === generation.current) setSaving(false);
+    }
   }
 
   return <div className="min-w-0 space-y-8">
-    <PageHeader eyebrow="Учебное сообщество" title="Геймификация" description="Ваш учебный результат, рост GPA и дуэли с другими участниками."
+    <PageHeader eyebrow="Учебное сообщество" title="Геймификация" description="Недельный GPA, рост относительно предыдущей недели и онлайн-дуэли."
       action={<Link href="/dashboard" className={buttonStyles("secondary")}>На главную</Link>} />
-    {home && <ExperienceCard key={home.me.user_id} userId={home.me.user_id} revision={walletRevision + experienceRevision} />}
+    {userId && <ExperienceCard key={userId} userId={userId} revision={walletRevision + experienceRevision} />}
     <div role="tablist" aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
       {tabs.map((item, index) => <Button key={item.id} role="tab" id={`gamification-tab-${item.id}`}
         aria-controls={`gamification-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
@@ -85,44 +133,60 @@ export function GamificationWorkspace() {
       </Button>)}
     </div>
     <p className="text-xs leading-5 text-muted">Переключение вкладки не ставит дуэль на паузу. Если игра началась, вернитесь во вкладку «Онлайн-дуэль», чтобы отвечать на вопросы.</p>
-    {error && <div className="space-y-3 rounded-xl border border-border p-4">
-      <p role="alert" className="text-sm leading-6">{error}</p>
-      <Button variant="secondary" disabled={loading || saving} onClick={() => setRevision((value) => value + 1)}>Обновить данные</Button>
-    </div>}
-    {loading && <p role="status" className="text-sm text-muted">Загружаем результаты…</p>}
-    {home && <>
-      <div id="gamification-panel-rankings" role="tabpanel" aria-labelledby="gamification-tab-rankings" hidden={tab !== "rankings"} tabIndex={0}>
-      <section id="rankings" aria-labelledby="rankings-title" className="scroll-mt-6 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="rankings-title" className="text-2xl font-semibold tracking-tight">Учебные рейтинги</h2>
-          <Button variant="ghost" disabled={loading || saving} onClick={() => setRevision((value) => value + 1)}>Обновить</Button>
-        </div>
+    {accountError && <div className="space-y-3 rounded-xl border border-border p-4"><p role="alert">{accountError}</p>
+      <Button variant="secondary" onClick={() => setAccountRevision((value) => value + 1)}>Повторить подключение аккаунта</Button></div>}
+    <div id="gamification-panel-rankings" role="tabpanel" aria-labelledby="gamification-tab-rankings" hidden={tab !== "rankings"} tabIndex={0}>
+    <section id="rankings" aria-labelledby="rankings-title" className="scroll-mt-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="rankings-title" className="text-2xl font-semibold tracking-tight">Недельные рейтинги</h2>
+        <Button variant="ghost" disabled={loading || saving} onClick={() => reload()}>Обновить</Button>
+      </div>
+      <Card><form className="grid gap-4 sm:grid-cols-3" onSubmit={selectPeriod}>
+        <Field htmlFor="ranking-year" label="Учебный год"><Input id="ranking-year" value={year} placeholder="2026-2027" required pattern="[0-9]{4}-[0-9]{4}" maxLength={9}
+          disabled={saving || (loading && !year)} onChange={(event) => setYear(event.target.value)} /></Field>
+        <Field htmlFor="ranking-term" label="Полугодие"><Select id="ranking-term" value={term} disabled={saving} onChange={(event) => setTerm(Number(event.target.value) as 1 | 2)}>
+          <option value={1}>Осеннее · нечётные семестры</option><option value={2}>Весеннее · чётные семестры</option>
+        </Select></Field>
+        <Field htmlFor="ranking-week" label="Неделя"><Select id="ranking-week" value={week} disabled={saving} onChange={(event) => setWeek(Number(event.target.value))}>
+          {Array.from({ length: 14 }, (_, index) => <option key={index + 1} value={index + 1}>Неделя {index + 1}</option>)}
+        </Select></Field>
+        <div className="sm:col-span-3"><Button type="submit" disabled={saving || (loading && !year)}>Показать неделю</Button></div>
+        <p className="text-xs leading-5 text-muted sm:col-span-3">Сначала показывается последняя заполненная вами неделя. Если её нет — последняя опубликованная неделя или неделя 1. Номер семестра учитывается по полугодию; завершать семестр не требуется.</p>
+      </form></Card>
+      {error && <div className="space-y-3 rounded-xl border border-border p-4">
+        <p role="alert" className="text-sm leading-6">{error}</p>
+        <Button variant="secondary" disabled={loading || saving} onClick={() => reload()}>Повторить загрузку рейтинга</Button>
+      </div>}
+      {loading && <p role="status" className="text-sm text-muted">Загружаем выбранную неделю…</p>}
+      {home && <>
+        <p className="text-sm font-semibold">{home.period.academic_year} · {home.period.term === 1 ? "осеннее" : "весеннее"} полугодие · неделя {home.period.week}</p>
         <Card className="space-y-5">
           <div className="grid gap-6 sm:grid-cols-2">
-            <div><p className="text-sm text-muted">Мой общий GPA</p><div className="mt-3 flex flex-wrap items-center gap-3"><p className="text-4xl font-semibold tabular-nums">{home.me.gpa?.toFixed(2) ?? "—"}</p>{home.me.perfect_gpa && <PerfectGpaBadge />}</div>
-              <p className="mt-3 text-xs leading-5 text-muted">Оценённых кредитов — {home.me.graded_credits}. Достижение GPA 4.0 зависит от точного значения.</p></div>
-            <div><p className="text-sm text-muted">Изменение за {home.period_days} дней</p><p className="mt-3 text-4xl font-semibold tabular-nums">{home.me.growth === null ? "—" : `${home.me.growth > 0 ? "+" : ""}${home.me.growth.toFixed(2)}`}</p>
-              <p className="mt-3 text-xs leading-5 text-muted">{home.me.growth === null ? "Для оценки роста нужны два наблюдения. Прошлые значения не восстанавливаются." : `Начальный GPA — ${home.me.baseline_gpa?.toFixed(2) ?? "—"}.`}
-                {home.me.history_started_at && ` История ведётся с ${new Date(home.me.history_started_at).toLocaleDateString("ru-RU")}.`}</p></div>
+            <div><p className="text-sm text-muted">Мой GPA за неделю {home.period.week}</p><div className="mt-3 flex flex-wrap items-center gap-3"><p className="text-4xl font-semibold tabular-nums">{home.me.gpa?.toFixed(2) ?? "—"}</p>{home.me.perfect_gpa && <PerfectGpaBadge />}</div>
+              <p className="mt-3 text-xs leading-5 text-muted">Полностью заполненных предметов — {home.me.graded_subjects}, кредитов — {home.me.graded_credits}. Красное достижение выдаётся за точный недельный GPA 4.0.</p></div>
+            <div><p className="text-sm text-muted">Рост к {home.period.previous_week === null ? "предыдущей неделе" : "неделе " + home.period.previous_week}</p><p className="mt-3 text-4xl font-semibold tabular-nums">{home.me.growth === null ? "—" : `${home.me.growth > 0 ? "+" : ""}${home.me.growth.toFixed(2)}`}</p>
+              <p className="mt-3 text-xs leading-5 text-muted">{home.period.previous_week === null ? "У первой недели нет предыдущей недели для сравнения." : home.me.growth === null ? "Нет общих предметов с тремя заполненными баллами в обеих неделях. Пустые значения не считаются нулём." : `По общим предметам: ${home.me.baseline_gpa?.toFixed(2)} → ${home.me.comparison_gpa?.toFixed(2)} GPA. Предметов — ${home.me.compared_subjects}, кредитов — ${home.me.comparison_credits}.`}</p></div>
           </div>
-          <p className="border-t border-border pt-4 text-sm leading-6 text-muted">GPA рассчитан по вашим сохранённым итоговым оценкам и кредитам. Прогнозы не участвуют. Оценки вводят пользователи, связь с официальными ведомостями пока не подключена.</p>
+          <p className="border-t border-border pt-4 text-sm leading-6 text-muted">Недельный балл предмета — среднее лекций, практики и СРСП при заполнении всех трёх значений. Его GPA взвешивается по сохранённым кредитам. РК, сессия, итог семестра и прогнозы не участвуют. Для роста берутся только общие полностью заполненные предметы двух недель, поэтому GPA сравнения может отличаться от GPA всей недели. Баллы вводят сами участники.</p>
         </Card>
         <Card className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3"><h3 className="text-lg font-semibold">Участие в рейтингах</h3><Badge variant="outline">{home.me.ranking_enabled ? "Вы участвуете" : "По вашему согласию"}</Badge></div>
-          <p id="ranking-consent" className="max-w-3xl text-sm leading-6 text-muted">При согласии другие вошедшие участники увидят ваше имя, группу, университет, общий GPA и его рост. Участие можно отключить в любой момент. Email и оценки отдельных предметов остаются закрытыми.</p>
+          <div className="flex flex-wrap items-center gap-3"><h3 className="text-lg font-semibold">Участие в недельных рейтингах</h3><Badge variant="outline">{home.me.ranking_enabled ? "Вы участвуете" : "По вашему согласию"}</Badge></div>
+          <p id="ranking-consent" className="max-w-3xl text-sm leading-6 text-muted">При согласии другие вошедшие участники увидят ваше имя, группу, университет, недельный GPA и его изменение, а также количество участвующих предметов и кредитов. Одно согласие действует на все недельные рейтинги по учебным периодам. Его можно отключить в любой момент. Email и отдельные баллы предметов остаются закрытыми.</p>
           <Button variant={home.me.ranking_enabled ? "secondary" : "primary"} disabled={saving || loading} aria-describedby="ranking-consent" onClick={() => { void changeParticipation(); }}>
-            {saving ? "Сохраняем…" : home.me.ranking_enabled ? "Убрать меня из рейтингов" : "Согласиться и участвовать"}
+            {saving ? "Сохраняем…" : home.me.ranking_enabled ? "Убрать меня из недельных рейтингов" : "Согласиться и участвовать"}
           </Button>
         </Card>
-        <RankingPanels gpa={home.rankings.gpa} growth={home.rankings.growth} userId={home.me.user_id} />
-      </section>
-      </div>
-      {/* Скрытые панели остаются в React: дуэль продолжает отправлять heartbeat. */}
-      <div id="gamification-panel-quiz" role="tabpanel" aria-labelledby="gamification-tab-quiz" hidden={tab !== "quiz"} tabIndex={0}>
-        <QuizPanel key={home.me.user_id} userId={home.me.user_id} onWalletChange={walletChanged} onWalletReady={refreshExperience} />
-      </div>
-      <div id="gamification-panel-shop" role="tabpanel" aria-labelledby="gamification-tab-shop" hidden={tab !== "shop"} tabIndex={0}>
-        <ShopPanel key={home.me.user_id} userId={home.me.user_id} active={tab === "shop"} walletRevision={walletRevision} onPurchaseConfirmed={refreshExperience} />
-      </div>
-    </>}
+        <RankingPanels gpa={home.rankings.gpa} growth={home.rankings.growth} userId={home.me.user_id} period={home.period} />
+      </>}
+    </section>
+    </div>
+    {/* Панели остаются смонтированными: ошибка рейтинга и смена недели не прерывают игру. */}
+    <div id="gamification-panel-quiz" role="tabpanel" aria-labelledby="gamification-tab-quiz" hidden={tab !== "quiz"} tabIndex={0}>
+      {userId ? <QuizPanel key={userId} userId={userId} onWalletChange={walletChanged} onWalletReady={refreshExperience} />
+        : <p role="status">{accountError ? "Подключите аккаунт, чтобы открыть дуэль." : "Проверяем игровой аккаунт…"}</p>}
+    </div>
+    <div id="gamification-panel-shop" role="tabpanel" aria-labelledby="gamification-tab-shop" hidden={tab !== "shop"} tabIndex={0}>
+      {userId ? <ShopPanel key={userId} userId={userId} active={tab === "shop"} walletRevision={walletRevision} onPurchaseConfirmed={refreshExperience} />
+        : <p role="status">{accountError ? "Подключите аккаунт, чтобы открыть магазин." : "Проверяем аккаунт магазина…"}</p>}
+    </div>
   </div>;
 }

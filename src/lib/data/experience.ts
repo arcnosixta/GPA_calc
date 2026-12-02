@@ -11,6 +11,10 @@ export type ExperienceMilestone = {
 };
 
 export type ExperienceSummary = {
+  basis: "weekly_v1";
+  academic_year: string;
+  term: 1 | 2;
+  week: number | null;
   user_id: string;
   total_xp: number;
   quiz_xp: number;
@@ -52,10 +56,14 @@ function parseSummary(value: unknown, expectedUserId: string): ExperienceSummary
   if (record(value) && typeof value.user_id === "string" && value.user_id !== expectedUserId) {
     throw new SessionExpiredError();
   }
-  if (!record(value) || value.user_id !== expectedUserId || !nonnegativeInteger(value.total_xp) ||
-    !nonnegativeInteger(value.quiz_xp) || !nonnegativeInteger(value.gpa_xp) ||
+  if (!record(value) || value.user_id !== expectedUserId || value.basis !== "weekly_v1" ||
+    typeof value.academic_year !== "string" || !/^\d{4}-\d{4}$/.test(value.academic_year) ||
+    Number(value.academic_year.slice(5)) !== Number(value.academic_year.slice(0, 4)) + 1 ||
+    (value.term !== 1 && value.term !== 2) || !nonnegativeInteger(value.total_xp) ||
+    !nonnegativeInteger(value.quiz_xp) || !nonnegativeInteger(value.gpa_xp) || value.gpa_xp > 500 ||
     value.total_xp !== value.quiz_xp + value.gpa_xp || !nonnegativeInteger(value.graded_credits) ||
-    (value.graded_credits === 0 ? value.current_gpa !== null : !gradePointAverage(value.current_gpa)) ||
+    (value.graded_credits === 0 ? value.current_gpa !== null || value.week !== null :
+      !gradePointAverage(value.current_gpa) || !nonnegativeInteger(value.week) || value.week < 1 || value.week > 14) ||
     !Array.isArray(value.milestones) || value.milestones.length !== 4 || !value.milestones.every(milestone)) {
     throw new Error("Unexpected experience response");
   }
@@ -75,5 +83,6 @@ export async function readExperienceSummary(expectedUserId: string, signal?: Abo
   if (signal) request = request.abortSignal(signal);
   const result = await request;
   if (result.error) throw result.error;
+  signal?.throwIfAborted();
   return parseSummary(result.data, expectedUserId);
 }

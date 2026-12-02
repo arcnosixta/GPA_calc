@@ -82,14 +82,20 @@ function ExperienceDetails({ summary }: { summary: ExperienceSummary }) {
         <dd className="text-2xl font-semibold tabular-nums">{summary.total_xp} XP</dd>
       </div>
       <div><dt className="text-sm text-muted">За дуэли</dt><dd className="font-semibold tabular-nums">{summary.quiz_xp} XP</dd></div>
-      <div><dt className="text-sm text-muted">За GPA</dt><dd className="font-semibold tabular-nums">{summary.gpa_xp} XP</dd></div>
+      <div><dt className="text-sm text-muted">За ступени GPA</dt><dd className="font-semibold tabular-nums">{summary.gpa_xp} / 500 XP</dd></div>
     </dl>
+    <div className="space-y-2 border-t border-border pt-4 text-sm">
+      <p className="font-semibold">Недельный GPA · {summary.academic_year} · {summary.term === 1 ? "осеннее" : "весеннее"} полугодие</p>
+      <p>{summary.week === null ? "Заполненных недель пока нет." : "Последняя заполненная неделя — " + summary.week + ". GPA — " + summary.current_gpa?.toFixed(2) + "; кредитов — " + summary.graded_credits + "."}</p>
+      <p className="leading-6 text-muted">Ступень можно получить за любую заполненную неделю текущего учебного периода: нужны лекции, практика и СРСП по предметам с кредитами. Итог семестра и сессия не требуются. Публиковать рейтинг для получения XP не нужно.</p>
+      <p className="text-xs leading-5 text-muted">Каждая ступень начисляется один раз за аккаунт: 50, 100, 150 и 200 XP, всего до 500 XP. Ранее полученные награды сохраняются. Выбор недели в рейтинге не меняет эту сводку текущего периода.</p>
+    </div>
     <div className="space-y-2 border-t border-border pt-4">
       {next ? <>
-        <p className="text-sm font-semibold">Следующая ступень GPA {gpaFormat.format(next.threshold)}</p>
+        <p className="text-sm font-semibold">Следующая ступень недельного GPA {gpaFormat.format(next.threshold)}</p>
         {summary.current_gpa === null
-          ? <p className="text-sm text-muted">Прогресс появится после оценивания первых кредитов.</p>
-          : <progress aria-label="Прогресс до следующей ступени GPA" className="h-2 w-full accent-foreground"
+          ? <p className="text-sm text-muted">Прогресс появится после заполнения всех трёх баллов хотя бы одного предмета за неделю.</p>
+          : <progress aria-label="Недельный GPA до следующей ступени" className="h-2 w-full accent-foreground"
             value={summary.current_gpa} max={next.threshold} />}
       </> : <p className="text-sm font-semibold">Все ступени GPA получены</p>}
       <ul aria-label="Ступени GPA" className="grid gap-2 text-sm sm:grid-cols-2">
