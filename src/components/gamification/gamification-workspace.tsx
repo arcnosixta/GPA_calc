@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { readGamificationHome, setRankingParticipation, type GamificationHome } from "@/lib/data/gamification";
 import { dataErrorMessage } from "@/lib/data/errors";
 import { PerfectGpaBadge, RankingPanels } from "./ranking-panels";
 import { QuizPanel } from "./quiz-panel";
+import { ShopPanel } from "./shop-panel";
+
+const tabs = [{ id: "rankings", label: "Рейтинги" }, { id: "quiz", label: "Онлайн-дуэль" }, { id: "shop", label: "Магазин" }] as const;
 
 export function GamificationWorkspace() {
   const [home, setHome] = useState<GamificationHome | null>(null);
@@ -15,6 +18,21 @@ export function GamificationWorkspace() {
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const mutation = useRef<AbortController | null>(null);
+  const [tab, setTab] = useState<string>("rankings");
+  const [walletRevision, setWalletRevision] = useState(0);
+  const walletChanged = useCallback(() => setWalletRevision((value) => value + 1), []);
+
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next = index;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    setTab(tabs[next].id);
+    document.getElementById(`gamification-tab-${tabs[next].id}`)?.focus();
+  }
 
   useEffect(() => {
     const abort = new AbortController();
@@ -46,15 +64,21 @@ export function GamificationWorkspace() {
   return <div className="min-w-0 space-y-8">
     <PageHeader eyebrow="Учебное сообщество" title="Геймификация" description="Ваш учебный результат, рост GPA и дуэли с другими участниками."
       action={<Link href="/dashboard" className={buttonStyles("secondary")}>На главную</Link>} />
-    <nav aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
-      <a href="#rankings" className={buttonStyles("secondary")}>Рейтинги</a><a href="#quiz" className={buttonStyles("secondary")}>Онлайн-дуэль</a>
-    </nav>
+    <div role="tablist" aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
+      {tabs.map((item, index) => <Button key={item.id} role="tab" id={`gamification-tab-${item.id}`}
+        aria-controls={`gamification-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
+        variant={tab === item.id ? "primary" : "secondary"} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}>
+        {item.label}
+      </Button>)}
+    </div>
+    <p className="text-xs leading-5 text-muted">Переключение вкладки не ставит дуэль на паузу. Если игра началась, вернитесь во вкладку «Онлайн-дуэль», чтобы отвечать на вопросы.</p>
     {error && <div className="space-y-3 rounded-xl border border-border p-4">
       <p role="alert" className="text-sm leading-6">{error}</p>
       <Button variant="secondary" disabled={loading || saving} onClick={() => setRevision((value) => value + 1)}>Обновить данные</Button>
     </div>}
     {loading && <p role="status" className="text-sm text-muted">Загружаем результаты…</p>}
     {home && <>
+      <div id="gamification-panel-rankings" role="tabpanel" aria-labelledby="gamification-tab-rankings" hidden={tab !== "rankings"} tabIndex={0}>
       <section id="rankings" aria-labelledby="rankings-title" className="scroll-mt-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><h2 id="rankings-title" className="text-2xl font-semibold tracking-tight">Учебные рейтинги</h2>
           <Button variant="ghost" disabled={loading || saving} onClick={() => setRevision((value) => value + 1)}>Обновить</Button>
@@ -78,7 +102,14 @@ export function GamificationWorkspace() {
         </Card>
         <RankingPanels gpa={home.rankings.gpa} growth={home.rankings.growth} userId={home.me.user_id} />
       </section>
-      <QuizPanel userId={home.me.user_id} />
+      </div>
+      {/* Скрытые панели остаются в React: дуэль продолжает отправлять heartbeat. */}
+      <div id="gamification-panel-quiz" role="tabpanel" aria-labelledby="gamification-tab-quiz" hidden={tab !== "quiz"} tabIndex={0}>
+        <QuizPanel key={home.me.user_id} userId={home.me.user_id} onWalletChange={walletChanged} />
+      </div>
+      <div id="gamification-panel-shop" role="tabpanel" aria-labelledby="gamification-tab-shop" hidden={tab !== "shop"} tabIndex={0}>
+        <ShopPanel key={home.me.user_id} userId={home.me.user_id} active={tab === "shop"} walletRevision={walletRevision} />
+      </div>
     </>}
   </div>;
 }
