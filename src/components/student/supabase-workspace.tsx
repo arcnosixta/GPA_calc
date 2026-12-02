@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { WorkspaceShell } from "@/components/layout/app-shell";
 import { SupabaseProfileForm } from "@/components/auth/supabase-profile-form";
+import { PersonalProfile } from "@/components/profile/personal-profile";
 import { dataErrorMessage } from "@/lib/data/errors";
 import { readAccount, readProfileCatalog, type Account, type ProfileCatalog } from "@/lib/data/profile";
 import { readStudyData, validateYear, type StudyData, type StudentResult } from "@/lib/data/student";
@@ -32,6 +33,8 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const generation = useRef(0);
+  const surface = useRef<HTMLDivElement>(null);
+  const accountIdentity = useRef<string | null>(null);
   const reload = useCallback(async () => {
     const request = ++generation.current;
     setLoading(true); setError(""); setState(null);
@@ -39,6 +42,7 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       const account = await readAccount();
       if (request !== generation.current) return;
       if (!account) { router.replace("/login"); return; }
+      accountIdentity.current = account.user.id;
       const view = resolveWorkspaceView(pathname, account.role, hasCompleteProfile(account));
       const [catalog, study] = await Promise.all([
         readProfileCatalog(),
@@ -47,20 +51,42 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       ]);
       if (request === generation.current) setState({ account, catalog, study });
     } catch (error) { if (request === generation.current) setError(dataErrorMessage(error)); }
-    finally { if (request === generation.current) setLoading(false); }
+    finally {
+      if (request === generation.current) {
+        setLoading(false);
+        if (surface.current) surface.current.hidden = false;
+      }
+    }
   }, [router, pathname]);
   useEffect(() => {
     let active = true;
     const initial = setTimeout(() => { if (active) void reload(); }, 0);
     let subscription: { unsubscribe: () => void } | undefined;
     try {
-      subscription = createBrowserSupabaseClient().auth.onAuthStateChange((event) => {
+      subscription = createBrowserSupabaseClient().auth.onAuthStateChange((event, session) => {
         // Defer SDK requests until the auth callback has released its lock.
-        if (["SIGNED_OUT", "SIGNED_IN", "USER_UPDATED"].includes(event)) setTimeout(() => { if (active) void reload(); }, 0);
+        const identityChanged = session?.user.id !== accountIdentity.current;
+        if (event === "SIGNED_OUT" || (event === "SIGNED_IN" && identityChanged) || event === "USER_UPDATED") {
+          generation.current++; setState(null); setLoading(true);
+          accountIdentity.current = session?.user.id ?? null;
+          if (surface.current) surface.current.hidden = true;
+          setTimeout(() => { if (active) void reload(); }, 0);
+        }
       }).data.subscription;
     } catch { /* reload displays missing configuration as a connection error. */ }
     const requests = generation;
-    return () => { active = false; clearTimeout(initial); requests.current++; subscription?.unsubscribe(); };
+    // Clear the browser's frozen page before it can be restored for another account.
+    const pageHide = () => {
+      requests.current++; setState(null); setLoading(true);
+      if (surface.current) surface.current.hidden = true;
+    };
+    const pageShow = (event: PageTransitionEvent) => { if (event.persisted && active) void reload(); };
+    window.addEventListener("pagehide", pageHide);
+    window.addEventListener("pageshow", pageShow);
+    return () => {
+      active = false; clearTimeout(initial); requests.current++; subscription?.unsubscribe();
+      window.removeEventListener("pagehide", pageHide); window.removeEventListener("pageshow", pageShow);
+    };
   }, [reload]);
 
   const refreshStudy = async () => {
@@ -90,12 +116,11 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
       <WorkspaceContent key={`${state.account.user.id}:${pathname}:${year}`} pathname={pathname} year={year} state={state} onSaved={refreshStudy} onProfile={() => void reload()} />
     </>;
 
-  if (!state) return <main id="main-content" className="mx-auto max-w-lg space-y-6 p-6">{content}</main>;
-  const group = state.catalog.groups.find((item) => item.id === state.account.profile.group_id);
-  return <WorkspaceShell role={state.account.role} mode="supabase" groupName={group?.name}
+  const group = state?.catalog.groups.find((item) => item.id === state.account.profile.group_id);
+  return <div ref={surface}>{!state ? <main id="main-content" className="mx-auto max-w-lg space-y-6 p-6">{content}</main> : <WorkspaceShell role={state.account.role} mode="supabase" groupName={group?.name}
     profile={{ firstName: state.account.profile.first_name, lastName: state.account.profile.last_name }}>
     <div className="min-w-0 space-y-6">{content}</div>
-  </WorkspaceShell>;
+  </WorkspaceShell>}</div>;
 }
 
 function YearSelector({ year, onChange }: { year: string; onChange: (year: string) => void }) {
@@ -115,7 +140,7 @@ function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathn
   const subjects = rows.map((item) => ({ credits: item.credits ?? 0, grade: item.grade }));
   const cumulative = calculateGpa(study.results.map((item) => ({ credits: item.credits ?? 0, grade: item.grade })));
   const projected = calculateGpa(rows.map((item) => ({ credits: item.credits ?? 0, grade: study.forecasts.find((forecast) => forecast.student_subject_id === item.id)?.grade ?? item.grade })));
-  if (pathname === "/profile") return <div className="grid gap-6 md:grid-cols-2"><Card className="space-y-3"><h2 className="font-semibold">Ваш аккаунт</h2><p className="break-all">{account.user.email}</p><p>Роль: {{ student: "Студент", moderator: "Модератор", admin: "Администратор" }[account.role]}</p><p>{catalog.universities.find((item) => item.id === universityId)?.name} · {group?.name}</p><p className="text-sm text-muted">Изменение группы сохраняет прошлые предметы и оценки.</p></Card><Card><SupabaseProfileForm account={account} catalog={catalog} onSaved={onProfile} /></Card></div>;
+  if (pathname === "/profile") return <PersonalProfile account={account} catalog={catalog} onProfileSaved={onProfile} />;
   if (pathname === "/setup") return <SupabasePlanSetup data={study} year={year} groupId={account.profile.group_id!} onSaved={onSaved} />;
   if (pathname.startsWith("/subjects/")) {
     const result = study.results.find((item) => item.id === pathname.split("/").pop());

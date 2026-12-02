@@ -204,6 +204,28 @@ test("purchase is pinned to the verified token despite another account signing i
   assert.equal(calls[0].signal, signal);
 });
 
+test("profile inventory reads are pinned to the profile owner despite a session switch", async () => {
+  const { api, calls, authCalls } = fixture({ onVerify(session) { session.access_token = "other-account-token"; } });
+  const signal = new AbortController().signal;
+  await api.readShop(signal, userId);
+  assert.deepEqual(authCalls, [["getSession"], ["getUser", "account-token"]]);
+  assert.equal(calls[0].name, "shop_home");
+  assert.equal(calls[0].headers.Authorization, "Bearer account-token");
+  assert.equal(calls[0].signal, signal);
+});
+
+test("foreign, missing and aborted profile inventory reads never reach the database", async () => {
+  for (const options of [{ verifiedUserId: "another-user" }, { noUser: true }, { noSession: true }]) {
+    const { api, calls } = fixture(options);
+    await assert.rejects(api.readShop(undefined, userId));
+    assert.equal(calls.length, 0);
+  }
+  const controller = new AbortController();
+  const { api, calls } = fixture({ onVerify() { controller.abort(); } });
+  await assert.rejects(api.readShop(controller.signal, userId), { name: "AbortError" });
+  assert.equal(calls.length, 0);
+});
+
 test("authentication failures and aborted preparation do not send a purchase", async () => {
   for (const options of [{ sessionError: new Error("Session unavailable") }, { userError: new Error("Token invalid") }]) {
     const { api, calls } = fixture(options);
