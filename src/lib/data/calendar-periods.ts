@@ -1,5 +1,5 @@
 import type { Tables } from "@/lib/database";
-import type { Database, Json } from "@/lib/database.types";
+import type { Database } from "@/lib/database.types";
 import { validateCalendarTerm, type CalendarRange, type CalendarTerm } from "@/lib/catalog-calendars";
 import { invalid } from "./errors";
 
@@ -17,37 +17,14 @@ type CalendarPeriodFields = {
   start_week: number | null;
   end_week: number | null;
 };
-type CalendarPeriodRow = CalendarPeriodFields & { id: string; term_id: string };
+type CalendarPeriodRow = Tables<"calendar_periods">;
 type CalendarTermRecord = Pick<Tables<"calendar_terms">, "id" | "calendar_id" | "season">;
 export type CalendarTermIdentity = Omit<CalendarTermRecord, "season"> & Pick<CalendarTerm, "season">;
 export type PublishedCalendarTerm = CalendarTerm & CalendarTermIdentity & { session: CalendarRange };
 type CalendarTermRow = CalendarTermRecord & { calendar_periods: CalendarPeriodRow[] };
 
-// Kural regenerates the shared Database type after the cloud migration.
-export type CalendarDatabase = Database & {
-  public: Database["public"] & {
-    Tables: Database["public"]["Tables"] & {
-      calendar_periods: {
-        Row: CalendarPeriodRow;
-        Insert: never;
-        Update: never;
-        Relationships: [{
-          foreignKeyName: "calendar_periods_term_id_fkey";
-          columns: ["term_id"];
-          isOneToOne: false;
-          referencedRelation: "calendar_terms";
-          referencedColumns: ["id"];
-        }];
-      };
-    };
-    Functions: Database["public"]["Functions"] & {
-      calendar_periods_save: {
-        Args: { p_term_id: string; p_calendar_id: string; p_periods: Json };
-        Returns: CalendarPeriodRow[];
-      };
-    };
-  };
-};
+// Generated types now include the calendar table, relationship and save RPC.
+export type CalendarDatabase = Database;
 
 export const calendarTermColumns = "id,calendar_id,season,calendar_periods(id,term_id,kind,range_kind,starts_on,ends_on,start_week,end_week)";
 
