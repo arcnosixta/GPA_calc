@@ -12,7 +12,7 @@ function errorMessage(error: unknown) {
   return error instanceof ShopPendingError ? error.message : shopErrorMessage(error);
 }
 
-export function useShop(userId: string, active: boolean, walletRevision: number) {
+export function useShop(userId: string, active: boolean, walletRevision: number, onPurchaseConfirmed?: () => void) {
   const [state, setState] = useState<ShopState | null>(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
@@ -35,6 +35,7 @@ export function useShop(userId: string, active: boolean, walletRevision: number)
       if (signal.aborted || !mounted.current) return;
       forgetPurchase(intent);
       setState(result.state);
+      onPurchaseConfirmed?.();
       setPending(null);
       setMessage(result.status === "purchased" ? "Покупка подтверждена. Предмет добавлен в ваш инвентарь." :
         "Покупка проверена. Предмет уже есть в вашем инвентаре; повторного списания нет.");
@@ -51,7 +52,7 @@ export function useShop(userId: string, active: boolean, walletRevision: number)
         throw cause;
       }
     }
-  }, [userId]);
+  }, [onPurchaseConfirmed, userId]);
 
   // При восстановлении повторяется тот же ключ. Новый запрос не заменяет неизвестный результат.
   const refresh = useCallback(async () => {

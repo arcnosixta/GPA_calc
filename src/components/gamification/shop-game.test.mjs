@@ -48,11 +48,11 @@ function quizRenderer() {
     return { Button: "button", Card: "div", Badge: "span" };
   } });
   new Script(code).runInContext(context);
-  return (nextWallet, onWalletChange) => {
+  return (nextWallet, onWalletChange, onWalletReady) => {
     wallet = nextWallet;
     cursor = 0;
     queued = [];
-    context.exports.QuizPanel({ userId: "player", onWalletChange });
+    context.exports.QuizPanel({ userId: "player", onWalletChange, onWalletReady });
     for (const effect of queued) effect();
   };
 }
@@ -81,4 +81,17 @@ test("quiz still renders when no shop callback is provided", () => {
     render({ coins: 0, xp: 0 });
     render({ coins: 30, xp: 50 });
   });
+});
+
+test("first authoritative heartbeat lets experience reread without invalidating the shop", () => {
+  const render = quizRenderer();
+  let reads = 0;
+  let changes = 0;
+  const ready = () => reads++;
+  const changed = () => changes++;
+  render({ coins: 30, xp: 50 }, changed, ready);
+  render({ coins: 30, xp: 50 }, changed, ready);
+  assert.deepEqual([reads, changes], [1, 0]);
+  render({ coins: 60, xp: 100 }, changed, ready);
+  assert.deepEqual([reads, changes], [1, 1]);
 });

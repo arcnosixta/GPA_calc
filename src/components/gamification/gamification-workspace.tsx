@@ -6,6 +6,7 @@ import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { readGamificationHome, setRankingParticipation, type GamificationHome } from "@/lib/data/gamification";
 import { dataErrorMessage } from "@/lib/data/errors";
 import { PerfectGpaBadge, RankingPanels } from "./ranking-panels";
+import { ExperienceCard } from "./experience-card";
 import { QuizPanel } from "./quiz-panel";
 import { ShopPanel } from "./shop-panel";
 
@@ -20,6 +21,8 @@ export function GamificationWorkspace() {
   const mutation = useRef<AbortController | null>(null);
   const [tab, setTab] = useState<string>("rankings");
   const [walletRevision, setWalletRevision] = useState(0);
+  const [experienceRevision, setExperienceRevision] = useState(0);
+  const refreshExperience = useCallback(() => setExperienceRevision((value) => value + 1), []);
   const walletChanged = useCallback(() => setWalletRevision((value) => value + 1), []);
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -64,6 +67,7 @@ export function GamificationWorkspace() {
   return <div className="min-w-0 space-y-8">
     <PageHeader eyebrow="Учебное сообщество" title="Геймификация" description="Ваш учебный результат, рост GPA и дуэли с другими участниками."
       action={<Link href="/dashboard" className={buttonStyles("secondary")}>На главную</Link>} />
+    {home && <ExperienceCard key={home.me.user_id} userId={home.me.user_id} revision={walletRevision + experienceRevision} />}
     <div role="tablist" aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
       {tabs.map((item, index) => <Button key={item.id} role="tab" id={`gamification-tab-${item.id}`}
         aria-controls={`gamification-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
@@ -105,10 +109,10 @@ export function GamificationWorkspace() {
       </div>
       {/* Скрытые панели остаются в React: дуэль продолжает отправлять heartbeat. */}
       <div id="gamification-panel-quiz" role="tabpanel" aria-labelledby="gamification-tab-quiz" hidden={tab !== "quiz"} tabIndex={0}>
-        <QuizPanel key={home.me.user_id} userId={home.me.user_id} onWalletChange={walletChanged} />
+        <QuizPanel key={home.me.user_id} userId={home.me.user_id} onWalletChange={walletChanged} onWalletReady={refreshExperience} />
       </div>
       <div id="gamification-panel-shop" role="tabpanel" aria-labelledby="gamification-tab-shop" hidden={tab !== "shop"} tabIndex={0}>
-        <ShopPanel key={home.me.user_id} userId={home.me.user_id} active={tab === "shop"} walletRevision={walletRevision} />
+        <ShopPanel key={home.me.user_id} userId={home.me.user_id} active={tab === "shop"} walletRevision={walletRevision} onPurchaseConfirmed={refreshExperience} />
       </div>
     </>}
   </div>;

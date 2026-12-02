@@ -7,6 +7,7 @@ import { Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { WorkspaceShell } from "@/components/layout/app-shell";
 import { SupabaseProfileForm } from "@/components/auth/supabase-profile-form";
 import { PersonalProfile } from "@/components/profile/personal-profile";
+import { ExperienceCard } from "@/components/gamification/experience-card";
 import { dataErrorMessage } from "@/lib/data/errors";
 import { readAccount, readProfileCatalog, type Account, type ProfileCatalog } from "@/lib/data/profile";
 import { readStudyData, validateYear, type StudyData, type StudentResult } from "@/lib/data/student";
@@ -140,7 +141,8 @@ function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathn
   const subjects = rows.map((item) => ({ credits: item.credits ?? 0, grade: item.grade }));
   const cumulative = calculateGpa(study.results.map((item) => ({ credits: item.credits ?? 0, grade: item.grade })));
   const projected = calculateGpa(rows.map((item) => ({ credits: item.credits ?? 0, grade: study.forecasts.find((forecast) => forecast.student_subject_id === item.id)?.grade ?? item.grade })));
-  if (pathname === "/profile") return <PersonalProfile account={account} catalog={catalog} onProfileSaved={onProfile} />;
+  if (pathname === "/profile") return <PersonalProfile account={account} catalog={catalog} onProfileSaved={onProfile}
+    experience={<ExperienceCard key={account.user.id} userId={account.user.id} />} />;
   if (pathname === "/setup") return <SupabasePlanSetup data={study} year={year} groupId={account.profile.group_id!} onSaved={onSaved} />;
   if (pathname.startsWith("/subjects/")) {
     const result = study.results.find((item) => item.id === pathname.split("/").pop());

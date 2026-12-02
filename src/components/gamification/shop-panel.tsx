@@ -7,8 +7,10 @@ import { cosmeticCategories, getCosmeticAsset } from "@/lib/cosmetics";
 import type { CosmeticItem } from "@/lib/data/economy";
 import { useShop } from "./use-shop";
 
-export function ShopPanel({ userId, active, walletRevision }: { userId: string; active: boolean; walletRevision: number }) {
-  const shop = useShop(userId, active, walletRevision);
+export function ShopPanel({ userId, active, walletRevision, onPurchaseConfirmed }: {
+  userId: string; active: boolean; walletRevision: number; onPurchaseConfirmed?: () => void;
+}) {
+  const shop = useShop(userId, active, walletRevision, onPurchaseConfirmed);
   const [selected, setSelected] = useState<CosmeticItem | null>(null);
   const confirmation = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);

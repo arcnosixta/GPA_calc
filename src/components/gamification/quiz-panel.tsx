@@ -6,7 +6,9 @@ import type { QuizMatch } from "@/lib/data/gamification";
 import { roundClock } from "./quiz-clock";
 import { useQuizState } from "./use-quiz-state";
 
-export function QuizPanel({ userId, onWalletChange }: { userId: string; onWalletChange?: () => void }) {
+export function QuizPanel({ userId, onWalletChange, onWalletReady }: {
+  userId: string; onWalletChange?: () => void; onWalletReady?: () => void;
+}) {
   const { snapshot, error, busy, request } = useQuizState();
   const [now, setNow] = useState(Date.now);
   const [choice, setChoice] = useState<{ round: string; index: number } | null>(null);
@@ -23,8 +25,10 @@ export function QuizPanel({ userId, onWalletChange }: { userId: string; onWallet
     if (coins === undefined || xp === undefined) return;
     const previous = lastWallet.current;
     lastWallet.current = { coins, xp };
-    if (previous && (previous.coins !== coins || previous.xp !== xp)) onWalletChange?.();
-  }, [coins, xp, onWalletChange]);
+    // The first heartbeat can finish a duel before the card's first read settles.
+    if (!previous) onWalletReady?.();
+    else if (previous.coins !== coins || previous.xp !== xp) onWalletChange?.();
+  }, [coins, xp, onWalletChange, onWalletReady]);
 
   useEffect(() => {
     if (!active) return;
@@ -56,9 +60,8 @@ export function QuizPanel({ userId, onWalletChange }: { userId: string; onWallet
       <h2 id="quiz-title" className="text-2xl font-semibold tracking-tight">Онлайн-дуэль</h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-muted">Два игрока, 10 вопросов, по 20 секунд на раунд. Первому правильному ответу сервер присуждает одно очко. У каждого одна попытка на вопрос.</p>
     </div>
-    {snapshot && <div className="grid gap-4 sm:grid-cols-3">
+    {snapshot && <div className="grid gap-4 sm:grid-cols-2">
       <Card><p className="text-sm text-muted">Монеты</p><p className="mt-2 text-2xl font-semibold tabular-nums">{snapshot.state.wallet.coins} coin</p></Card>
-      <Card><p className="text-sm text-muted">Опыт</p><p className="mt-2 text-2xl font-semibold tabular-nums">{snapshot.state.wallet.xp} XP</p></Card>
       <Card><p className="text-sm text-muted">Сейчас онлайн</p><p className="mt-2 text-2xl font-semibold tabular-nums">{snapshot.state.online_count}</p></Card>
     </div>}
     {error && <div className="space-y-3 rounded-xl border border-border p-4">
