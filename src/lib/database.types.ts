@@ -42,6 +42,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "academic_calendars_academic_year_entity"
+            columns: ["academic_year"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "academic_calendars_source_id_university_id_academic_year_fkey"
             columns: ["source_id", "university_id", "academic_year"]
             isOneToOne: false
@@ -91,6 +98,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "academic_sources_academic_year_entity"
+            columns: ["academic_year"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "academic_sources_university_id_fkey"
             columns: ["university_id"]
             isOneToOne: false
@@ -98,6 +112,28 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      academic_years: {
+        Row: {
+          ends_on: string
+          id: string
+          label: string
+          starts_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          ends_on: string
+          id: string
+          label: string
+          starts_on: string
+        }
+        Update: {
+          ends_on?: string
+          id?: string
+          label?: string
+          starts_on?: string
+        }
+        Relationships: []
       }
       assessments: {
         Row: {
@@ -482,6 +518,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "student_subjects_academic_year_entity"
+            columns: ["academic_year"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "student_subjects_semester_fkey"
             columns: ["semester"]
             isOneToOne: false
@@ -752,6 +795,13 @@ export type Database = {
         ComputedFields: never
         Relationships: [
           {
+            foreignKeyName: "student_subjects_academic_year_entity"
+            columns: ["academic_year"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "student_subjects_semester_fkey"
             columns: ["semester"]
             isOneToOne: false
@@ -815,9 +865,26 @@ export type Database = {
         }
         Returns: Json
       }
+      profile_customization_set_v2: {
+        Args: {
+          p_avatar_media_id: string
+          p_banner_media_id: string
+          p_display_item_ids: string[]
+          p_frame_item_id: string
+        }
+        Returns: Json
+      }
       profile_media_discard: {
         Args: { p_media_id: string; p_user_id: string }
         Returns: Json
+      }
+      profile_media_gateway_can_remove: {
+        Args: { p_path: string; p_user_id: string }
+        Returns: boolean
+      }
+      profile_media_gateway_verify: {
+        Args: { p_digest: string }
+        Returns: boolean
       }
       profile_media_register: {
         Args: {
@@ -834,6 +901,27 @@ export type Database = {
         }
         Returns: Json
       }
+      profile_media_register_v2: {
+        Args: {
+          p_animated: boolean
+          p_byte_size: number
+          p_format: string
+          p_frame_count: number
+          p_height: number
+          p_media_id: string
+          p_original_path: string
+          p_poster_path: string
+          p_purpose: string
+          p_user_id: string
+          p_width: number
+        }
+        Returns: Json
+      }
+      public_profile_media: {
+        Args: { p_media_id: string; p_user_id: string }
+        Returns: Json
+      }
+      public_profile_read: { Args: { p_user_id: string }; Returns: Json }
       quiz_answer: {
         Args: { p_choice: number; p_match_id: string; p_round: number }
         Returns: Json

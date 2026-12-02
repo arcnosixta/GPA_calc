@@ -35,13 +35,13 @@ test("zero and F count while a missing component excludes the incomplete subject
 test("standalone RK and session points are separate from weekly and final grades", () => {
   const known = [{ ...books[0], rk1: 100, rk2: 80, exam: 70 }];
   const points = calculateWeeklyProgress(subjects, known, [], 5);
-  assert.equal(points.length, 17);
-  assert.equal(points[6].label, "Неделя 7");
-  assert.equal(points[7].label, "РК1");
-  assert.equal(points[7].gpa, 4);
-  assert.equal(points[8].label, "Неделя 8");
-  assert.equal(points[15].gpa, 3);
-  assert.equal(points[16].gpa, 2.33);
+  assert.equal(points.length, 19);
+  assert.equal(points[7].label, "Неделя 8");
+  assert.equal(points[8].label, "РК1");
+  assert.equal(points[8].gpa, 4);
+  assert.equal(points[9].label, "Неделя 9");
+  assert.equal(points[17].gpa, 3);
+  assert.equal(points[18].gpa, 2.33);
   assert.equal(points[0].gpa, null);
 });
 test("another semester, missing book and missing credits never enter a period", () => {

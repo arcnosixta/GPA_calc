@@ -24,12 +24,12 @@ test("complete zero and maximum records produce the existing grade scale", () =>
   assert.equal(max.final_score, 100); assert.equal(max.grade, "A"); assert.equal(max.grade_points, 4);
 });
 
-test("missing is unknown, including each of all 45 required input positions", () => {
+test("missing is unknown, including each of all 51 required input positions", () => {
   assert.equal(calculate(createEmptyWeeks(), null, null, null).final_score, null);
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 51; i++) {
     const rows = fill(100), standalone = [100, 100, 100];
-    if (i < 42) rows[Math.floor(i / 3)][["lecture", "practice", "srsp"][i % 3]] = null;
-    else standalone[i - 42] = null;
+    if (i < 48) rows[Math.floor(i / 3)][["lecture", "practice", "srsp"][i % 3]] = null;
+    else standalone[i - 48] = null;
     assert.equal(calculate(rows, ...standalone).final_score, null, `missing position ${i}`);
   }
   const partial = createEmptyWeeks(); partial[0].lecture = 0;
@@ -37,13 +37,13 @@ test("missing is unknown, including each of all 45 required input positions", ()
   assert.equal(calculate(partial, 0, 0, 0).period1.lecture.score, null);
 });
 
-test("categories need seven entries, halves need 21 plus a separate RK", () => {
+test("categories need eight entries, halves need 24 plus a separate RK", () => {
   const rows = createEmptyWeeks();
-  for (const row of rows.slice(0, 7)) row.lecture = 70;
+  for (const row of rows.slice(0, 8)) row.lecture = 70;
   let value = calculate(rows, 60, null, null);
   assert.equal(value.period1.lecture.average, 70);
   assert.equal(value.period1.overall.average, null); assert.equal(value.half1, null);
-  for (const row of rows.slice(0, 7)) { row.practice = 80; row.srsp = 90; }
+  for (const row of rows.slice(0, 8)) { row.practice = 80; row.srsp = 90; }
   value = calculate(rows, 60, null, null);
   assert.equal(value.period1.overall.average, 80); assert.equal(value.half1, 70);
   assert.equal(value.standalone.rk1.average, 60); assert.equal(value.period1.practice.average, 80);
@@ -71,8 +71,8 @@ test("final decimal half boundaries round once without rounded halves", () => {
 test("a decimal just below 74.5 does not round up through intermediate division", () => {
   const rows = fill(0);
   rows[0].lecture = 0.09999999999999999;
-  rows[0].practice = 69.9;
-  for (let i = 2; i < 9; i++) rows[Math.floor(i / 3)][["lecture", "practice", "srsp"][i % 3]] = 80;
+  rows[0].practice = 79.9;
+  for (let i = 2; i < 10; i++) rows[Math.floor(i / 3)][["lecture", "practice", "srsp"][i % 3]] = 80;
   const below = calculate(rows, 100, 100, 100);
   assert.equal(below.final_score, 74); assert.equal(below.grade, "C+");
   rows[0].lecture = 0.1;
@@ -84,11 +84,11 @@ test("1000 decimal fixtures match an independent integer formula", () => {
   let seed = 2387;
   const next = () => { seed = (seed * 48271) % 2147483647; return seed % 1001; };
   for (let sample = 0; sample < 1000; sample++) {
-    const tenths = Array.from({ length: 45 }, next);
+    const tenths = Array.from({ length: 51 }, next);
     const rows = createEmptyWeeks().map((row, i) => ({ ...row, lecture: tenths[i * 3] / 10, practice: tenths[i * 3 + 1] / 10, srsp: tenths[i * 3 + 2] / 10 }));
-    const numerator = tenths.slice(0, 42).reduce((sum, value) => sum + value, 0) + 21 * (tenths[42] + tenths[43]) + 56 * tenths[44];
-    const expected = Math.floor((numerator + 700) / 1400);
-    assert.equal(calculate(rows, ...tenths.slice(42).map((n) => n / 10)).final_score, expected, `sample ${sample}`);
+    const numerator = tenths.slice(0, 48).reduce((sum, value) => sum + value, 0) + 24 * (tenths[48] + tenths[49]) + 64 * tenths[50];
+    const expected = Math.floor((numerator + 800) / 1600);
+    assert.equal(calculate(rows, ...tenths.slice(48).map((n) => n / 10)).final_score, expected, `sample ${sample}`);
   }
 });
 
