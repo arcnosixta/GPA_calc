@@ -143,11 +143,15 @@ export async function saveGroup(id: string, name: string, year: number) {
   return confirmed(await client.from("study_groups").update({ name: title(name, 60, "Название группы"), year }).eq("id", id).select("*").single());
 }
 
-export type SubjectFields = { code: string; title: string; credits: number };
+export type SubjectFields = { code: string; title: string; credits: number | null };
 function subjectFields(fields: SubjectFields) {
-  if (!Number.isInteger(fields.credits) || fields.credits < 1 || fields.credits > 30) invalid("Количество кредитов — целое число от 1 до 30.");
+  if (fields.credits !== null && (!Number.isInteger(fields.credits) || fields.credits < 1 || fields.credits > 30)) invalid("Укажите целое число кредитов от 1 до 30 или оставьте поле пустым для черновика.");
   if (fields.code.trim().length > 20) invalid("Код предмета содержит не более 20 символов.");
   return { code: fields.code.trim(), title: title(fields.title, 120, "Название предмета"), credits: fields.credits };
+}
+
+export function parseSubjectCredits(value: string): number | null {
+  return value.trim() === "" ? null : Number(value);
 }
 
 export async function createSubject(program_id: string, fields: SubjectFields) {
