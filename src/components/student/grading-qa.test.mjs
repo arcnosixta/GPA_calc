@@ -143,3 +143,35 @@ test("GPA пересчитывается после сохранения, пов
   readPlan().setAssessment(subject.id, emptyScores);
   checkAfterReload(null, 3);
 });
+
+test("практика и СРСП дают РК без промежуточного округления", () => {
+  const { calculateAssessmentResult, effectiveAssessmentRk } = browser().loadProject(studentPath + "integration-adapter.ts");
+  const scores = { rk1: null, rk2: null, exam: 15.25, practice_rk1: 0, srsp_rk1: 1, practice_rk2: 60, srsp_rk2: 61 };
+  assert.deepEqual({ ...effectiveAssessmentRk(scores) }, { rk1: 0.5, rk2: 60.5 });
+  assert.deepEqual({ ...calculateAssessmentResult(scores) }, { score: 24, grade: "F" });
+  const boundary = { ...scores, practice_rk1: 4, srsp_rk1: 4.2, practice_rk2: 66, srsp_rk2: 66.2, exam: 8.6 };
+  assert.deepEqual({ ...calculateAssessmentResult(boundary) }, { score: 25, grade: "FX" });
+});
+
+test("неполная новая пара не подменяется старым РК; две пустоты восстанавливают старый РК", () => {
+  const { calculateAssessmentResult, effectiveAssessmentRk, sameAssessmentScores } = browser().loadProject(studentPath + "integration-adapter.ts");
+  const legacy = { rk1: 80, rk2: 90, exam: 100 };
+  const empty = { ...legacy, practice_rk1: null, srsp_rk1: null, practice_rk2: null, srsp_rk2: null };
+  assert.deepEqual({ ...calculateAssessmentResult(empty) }, { score: 91, grade: "A−" });
+  assert.equal(sameAssessmentScores(legacy, empty), true);
+  for (const field of ["practice_rk1", "srsp_rk1", "practice_rk2", "srsp_rk2"]) {
+    const partial = { ...empty, [field]: 0 };
+    assert.equal(calculateAssessmentResult(partial), null);
+    assert.equal(sameAssessmentScores(partial, legacy), false);
+  }
+  assert.deepEqual({ ...effectiveAssessmentRk({ ...empty, practice_rk1: 0, srsp_rk1: 0 }) }, { rk1: 0, rk2: 90 });
+  assert.deepEqual({ ...calculateAssessmentResult({ ...empty, practice_rk1: 0, srsp_rk1: 0, practice_rk2: 0, srsp_rk2: 0, exam: 0 }) }, { score: 0, grade: "F" });
+});
+
+test("неверные компоненты не дают итоговой оценки", () => {
+  const { calculateAssessmentResult } = browser().loadProject(studentPath + "integration-adapter.ts");
+  const scores = { rk1: 100, rk2: 100, exam: 100, practice_rk1: 100, srsp_rk1: 100, practice_rk2: 100, srsp_rk2: 100 };
+  for (const field of ["practice_rk1", "srsp_rk1", "practice_rk2", "srsp_rk2"]) {
+    for (const invalid of [-1, 101, NaN, Infinity, "100", null]) assert.equal(calculateAssessmentResult({ ...scores, [field]: invalid }), null);
+  }
+});
