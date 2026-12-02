@@ -81,8 +81,22 @@ export async function readShopAccount(signal?: AbortSignal) {
   if (!account) throw new SessionExpiredError();
   return account.user.id;
 }
-export async function readShop(signal?: AbortSignal): Promise<ShopState> {
-  let request = shopClient().rpc("shop_home");
+async function verifiedAccessToken(client: ReturnType<typeof shopClient>, expectedUserId: string) {
+  const session = await client.auth.getSession();
+  if (session.error) throw session.error;
+  const accessToken = session.data.session?.access_token;
+  if (!accessToken) throw new SessionExpiredError();
+  const verified = await client.auth.getUser(accessToken);
+  if (verified.error) throw verified.error;
+  if (verified.data.user?.id !== expectedUserId) throw new Error("SHOP_ACCOUNT_CHANGED");
+  return accessToken;
+}
+export async function readShop(signal?: AbortSignal, expectedUserId?: string): Promise<ShopState> {
+  const client = shopClient();
+  const accessToken = expectedUserId ? await verifiedAccessToken(client, expectedUserId) : undefined;
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  let request = client.rpc("shop_home");
+  if (accessToken) request = request.setHeader("Authorization", `Bearer ${accessToken}`);
   if (signal) request = request.abortSignal(signal);
   const result = await request;
   if (result.error) throw result.error;
@@ -97,13 +111,7 @@ export async function purchaseCosmetic(itemId: string, requestId: string, expect
   if (expectedUserId) {
     // Pin this request to the verified session, even if another tab signs in
     // with a different account while the network request is being prepared.
-    const session = await client.auth.getSession();
-    if (session.error) throw session.error;
-    accessToken = session.data.session?.access_token;
-    if (!accessToken) throw new SessionExpiredError();
-    const verified = await client.auth.getUser(accessToken);
-    if (verified.error) throw verified.error;
-    if (verified.data.user?.id !== expectedUserId) throw new Error("SHOP_ACCOUNT_CHANGED");
+    accessToken = await verifiedAccessToken(client, expectedUserId);
   }
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   let request = client.rpc("shop_purchase", {
