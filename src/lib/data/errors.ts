@@ -13,7 +13,10 @@ export function dataErrorMessage(error: unknown): string {
   if (value?.code === "validation_failed") return "Не удалось проверить параметры входа. Обновите страницу и повторите попытку. Если ошибка повторяется, сообщите администратору сайта.";
   if (value?.code === "email_not_confirmed") return "Подтвердите email по ссылке из письма.";
   if (value?.code === "email_address_not_authorized") return "Почтовый сервис разрешает отправку только адресам команды проекта. Обратитесь к администратору сайта, чтобы он настроил отправку писем для остальных пользователей.";
-  if (value?.code === "otp_expired" || value?.code === "flow_state_expired") return "Ссылка истекла. Запросите новое письмо.";
+  if (value?.code === "otp_expired") return "Код недействителен или истёк. Проверьте код из последнего письма или запросите новый.";
+  if (value?.code === "otp_disabled") return "Вход по коду временно недоступен. Используйте вход по паролю или обратитесь к администратору сайта.";
+  if (value?.code === "email_provider_disabled") return "Вход по email отключён. Обратитесь к администратору сайта.";
+  if (value?.code === "flow_state_expired") return "Ссылка истекла. Запросите новое письмо.";
   if (value?.code === "over_email_send_rate_limit") return "Достигнут лимит отправки писем почтового сервиса. Повторите запрос позже. Если ошибка повторяется, сообщите администратору сайта.";
   if (value?.code === "over_request_rate_limit") return "Превышен лимит запросов с вашего подключения. Подождите несколько минут и повторите запрос вручную.";
   if (value?.status === 429) return "Слишком много попыток. Подождите и повторите запрос.";

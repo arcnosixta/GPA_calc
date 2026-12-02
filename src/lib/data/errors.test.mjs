@@ -49,3 +49,10 @@ test("unrelated session and form errors keep their meaning", () => {
   assert.match(dataErrorMessage({ code: "email_not_confirmed", status: 400 }), /подтвердите email/i);
   try { invalid("Проверьте поле"); } catch (error) { assert.equal(dataErrorMessage(error), "Проверьте поле"); }
 });
+
+test("expired or invalid OTPs and disabled email-code sign-in have useful messages", () => {
+  assert.match(dataErrorMessage({ code: "otp_expired", status: 403 }), /код недействителен или истёк/i);
+  assert.match(dataErrorMessage({ code: "otp_disabled", status: 400 }), /вход по коду временно недоступен/i);
+  assert.match(dataErrorMessage({ code: "email_provider_disabled", status: 400 }), /вход по email отключён/i);
+  assert.match(dataErrorMessage({ code: "flow_state_expired", status: 400 }), /ссылка истекла/i);
+});
