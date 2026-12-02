@@ -1,5 +1,11 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Tables } from "@/lib/database";
-import { validateCalendarTerms, type CalendarTerm } from "@/lib/catalog-calendars";
+import type { CalendarTerm } from "@/lib/catalog-calendars";
+import {
+  calendarPeriodPayload, calendarRangeKeys, calendarTerm, calendarTermColumns,
+  legacyCalendarTerm, legacyCalendarTermColumns, missingCalendarPeriods, sameCalendarRange,
+  type CalendarDatabase, type CalendarTermIdentity,
+} from "./calendar-periods";
 import { invalid } from "./errors";
 import { requireUser } from "./profile";
 import { readCalendars, validateYear } from "./student";
@@ -10,30 +16,39 @@ export type CalendarData = Awaited<ReturnType<typeof readCalendars>>;
 export type CalendarMetadata = Pick<Tables<"academic_calendars">, "scope" | "source_id" | "status">;
 export type SourceFields = Pick<Tables<"academic_sources">, "title" | "url" | "scope" | "checked_at" | "note">;
 
-export function calendarTerm(row: Tables<"calendar_terms">): CalendarTerm {
-  const term = { id: row.id, season: row.season, period: row.period, rk1: row.rk1, rk2: row.rk2 } as CalendarTerm;
-  // Существующий валидатор проверяет пару; пустой второй семестр не сохраняется.
-  const other: CalendarTerm = { id: `${row.id}-validation`, season: row.season === "autumn" ? "spring" : "autumn", period: null, rk1: null, rk2: null };
-  const error = validateCalendarTerms([term, other]);
-  if (error) invalid(error);
-  return term;
+export async function saveCalendarTerm(row: CalendarTermIdentity, year: string, draft: CalendarTerm) {
+  validateYear(year);
+  const { id, calendar_id, season } = row;
+  const term = { ...draft, id, calendar_id, season, session: draft.session ?? null };
+  const periods = calendarPeriodPayload(term, year);
+  const { client } = await requireUser();
+  const result = await (client as SupabaseClient<CalendarDatabase>).rpc("calendar_periods_save", {
+    p_term_id: id, p_calendar_id: calendar_id, p_periods: periods,
+  });
+  if (result.error?.code === "PGRST202" && result.error.message.includes("calendar_periods_save")) {
+    invalid("База ещё не поддерживает сохранение сроков. Повторите после обновления сервера.");
+  }
+  if (result.error) throw result.error;
+  const unconfirmed = "Сохранение семестра не подтверждено. Перечитайте сроки из базы.";
+  if (!Array.isArray(result.data) || result.data.length !== periods.length || result.data.some((period) => period?.term_id !== id)) {
+    invalid(unconfirmed);
+  }
+  const saved = calendarTerm({ id, calendar_id, season, calendar_periods: result.data });
+  if (calendarRangeKeys.some((key) => !sameCalendarRange(saved[key], term[key]))) invalid(unconfirmed);
+  return saved;
 }
 
-export async function saveCalendarTerm(row: Tables<"calendar_terms">, year: string, draft: CalendarTerm) {
-  validateYear(year);
-  const term = calendarTerm({ ...row, period: draft.period, rk1: draft.rk1, rk2: draft.rk2 });
-  for (const range of [term.period, term.rk1, term.rk2]) {
-    if (range?.kind === "dates" && (range.start < `${year.slice(0, 4)}-01-01` || range.end > `${year.slice(5)}-12-31`)) {
-      invalid("Даты должны относиться к выбранному учебному году.");
-    }
-  }
+export async function readCalendarTerm({ id, calendar_id }: CalendarTermIdentity) {
   const { client } = await requireUser();
-  // Одна строка содержит период и оба РК: они обновляются одной операцией.
-  const result = await client.from("calendar_terms").update({ period: term.period, rk1: term.rk1, rk2: term.rk2 })
-    .eq("id", row.id).eq("calendar_id", row.calendar_id).select("*").single();
-  if (result.error) throw result.error;
-  if (!result.data || result.data.id !== row.id) invalid("Сохранение семестра не подтверждено. Перезагрузите календарь.");
-  return result.data;
+  const calendarClient = client as SupabaseClient<CalendarDatabase>;
+  const result = await calendarClient.from("calendar_terms").select(calendarTermColumns)
+    .eq("id", id).eq("calendar_id", calendar_id).single();
+  if (!result.error) return calendarTerm(result.data);
+  if (!missingCalendarPeriods(result.error)) throw result.error;
+  const legacy = await calendarClient.from("calendar_terms").select(legacyCalendarTermColumns)
+    .eq("id", id).eq("calendar_id", calendar_id).single();
+  if (legacy.error) throw legacy.error;
+  return legacyCalendarTerm(legacy.data);
 }
 
 export async function saveCalendarMetadata(id: string, fields: CalendarMetadata) {

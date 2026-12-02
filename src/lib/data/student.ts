@@ -1,8 +1,12 @@
 import type { Insert, LetterGrade } from "@/lib/database";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { assessmentComponentKeys, isAssessmentScore, type SubjectAssessment } from "@/components/student/integration-adapter";
 import { invalid, SessionExpiredError } from "./errors";
 import { requireUser } from "./profile";
+import {
+  calendarTerm, calendarTermColumns, legacyCalendarTerm, legacyCalendarTermColumns, missingCalendarPeriods, type CalendarDatabase,
+} from "./calendar-periods";
 
 export type GroupPlanSync = {
   academic_year: string;
@@ -107,15 +111,19 @@ export async function saveForecast(id: string, grade: LetterGrade | null) {
 
 export async function readCalendars(universityId: string, academicYear: string) {
   validateYear(academicYear);
-  const client = createBrowserSupabaseClient();
+  const client = createBrowserSupabaseClient() as SupabaseClient<CalendarDatabase>;
   const calendars = await client.from("academic_calendars").select("*").eq("university_id", universityId).eq("academic_year", academicYear);
   if (calendars.error) throw calendars.error;
   if (!calendars.data.length) return { calendars: [], terms: [], sources: [] };
+  const calendarIds = calendars.data.map((item) => item.id);
   const [terms, sources] = await Promise.all([
-    client.from("calendar_terms").select("*").in("calendar_id", calendars.data.map((item) => item.id)),
+    client.from("calendar_terms").select(calendarTermColumns).in("calendar_id", calendarIds),
     client.from("academic_sources").select("*").eq("university_id", universityId).eq("academic_year", academicYear),
   ]);
-  if (terms.error) throw terms.error;
   if (sources.error) throw sources.error;
-  return { calendars: calendars.data, terms: terms.data, sources: sources.data };
+  if (!terms.error) return { calendars: calendars.data, terms: terms.data.map(calendarTerm), sources: sources.data };
+  if (!missingCalendarPeriods(terms.error)) throw terms.error;
+  const legacy = await client.from("calendar_terms").select(legacyCalendarTermColumns).in("calendar_id", calendarIds);
+  if (legacy.error) throw legacy.error;
+  return { calendars: calendars.data, terms: legacy.data.map(legacyCalendarTerm), sources: sources.data };
 }

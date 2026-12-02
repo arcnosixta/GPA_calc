@@ -9,6 +9,7 @@ export type CalendarTerm = {
   period: CalendarRange;
   rk1: CalendarRange;
   rk2: CalendarRange;
+  session?: CalendarRange;
 };
 
 export type CatalogAcademicCalendar = {
@@ -51,7 +52,23 @@ function isCalendarTerm(value: unknown): value is CalendarTerm {
   const term = value as CalendarTerm;
   return typeof term.id === "string" && Boolean(term.id.trim()) &&
     (term.season === "autumn" || term.season === "spring") &&
-    isCalendarRange(term.period) && isCalendarRange(term.rk1) && isCalendarRange(term.rk2);
+    isCalendarRange(term.period) && isCalendarRange(term.rk1) && isCalendarRange(term.rk2) &&
+    (term.session === undefined || isCalendarRange(term.session));
+}
+
+export function validateCalendarTerm(term: CalendarTerm): string | null {
+  if (!isCalendarTerm(term)) return "Проверьте даты и целые номера недель от 1 до 53.";
+  const title = term.season === "autumn" ? "Осенний семестр" : "Весенний семестр";
+  for (const control of [term.rk1, term.rk2]) {
+    if (control && term.period && control.kind === term.period.kind &&
+        (control.start < term.period.start || control.end > term.period.end)) {
+      return `${title}: РК должен находиться внутри периода семестра.`;
+    }
+  }
+  if (term.rk1 && term.rk2 && term.rk1.kind === term.rk2.kind && term.rk1.end >= term.rk2.start) {
+    return `${title}: РК1 должен завершиться раньше начала РК2.`;
+  }
+  return null;
 }
 
 export function validateCalendarTerms(terms: CalendarTerm[]): string | null {
@@ -62,16 +79,8 @@ export function validateCalendarTerms(terms: CalendarTerm[]): string | null {
       terms[0].id === terms[1].id) return "Укажите осенний и весенний семестры с разными идентификаторами.";
 
   for (const term of terms) {
-    const title = term.season === "autumn" ? "Осенний семестр" : "Весенний семестр";
-    for (const control of [term.rk1, term.rk2]) {
-      if (control && term.period && control.kind === term.period.kind &&
-          (control.start < term.period.start || control.end > term.period.end)) {
-        return `${title}: РК должен находиться внутри периода семестра.`;
-      }
-    }
-    if (term.rk1 && term.rk2 && term.rk1.kind === term.rk2.kind && term.rk1.end >= term.rk2.start) {
-      return `${title}: РК1 должен завершиться раньше начала РК2.`;
-    }
+    const error = validateCalendarTerm(term);
+    if (error) return error;
   }
   return null;
 }
@@ -96,4 +105,20 @@ export function formatCalendarRange(range: CalendarRange): string {
   const start = range.start.split("-").reverse().join(".");
   const end = range.end.split("-").reverse().join(".");
   return range.start === range.end ? start : `${start} — ${end}`;
+}
+
+const publishedDate = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function formatPublishedCalendarRange(range: CalendarRange): string {
+  if (!range) return "Сроки не опубликованы";
+  if (!isCalendarRange(range)) return "Проверьте границы диапазона";
+  if (range.kind === "weeks") return formatCalendarRange(range);
+  const start = new Date(`${range.start}T00:00:00Z`);
+  const end = new Date(`${range.end}T00:00:00Z`);
+  return publishedDate.formatRange(start, end);
 }

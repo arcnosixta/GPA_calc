@@ -55,6 +55,24 @@ test("форматирование сохраняет диапазон дат и
   assert.equal(formatCalendarRange({ kind: "dates", start: "2026-10-19", end: "2026-10-23" }), "19.10.2026 — 23.10.2026");
 });
 
+test("опубликованные даты сохраняют день по обе стороны линии перемены дат", () => {
+  const previousZone = process.env.TZ;
+  try {
+    for (const zone of ["Pacific/Honolulu", "Pacific/Kiritimati"]) {
+      process.env.TZ = zone;
+      const { formatPublishedCalendarRange } = browser().calendars;
+      assert.match(formatPublishedCalendarRange({ kind: "dates", start: "2028-02-29", end: "2028-02-29" }), /^29 февраля 2028/);
+      assert.match(formatPublishedCalendarRange({ kind: "dates", start: "2028-12-01", end: "2028-12-15" }), /^1–15 декабря 2028/);
+      assert.equal(formatPublishedCalendarRange({ kind: "weeks", start: 16, end: 18 }), "Недели 16–18");
+      assert.equal(formatPublishedCalendarRange(null), "Сроки не опубликованы");
+      assert.equal(formatPublishedCalendarRange({ kind: "dates", start: "2027-02-29", end: "2027-02-29" }), "Проверьте границы диапазона");
+    }
+  } finally {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  }
+});
+
 test("проверка отклоняет невозможные даты, обратные диапазоны и неверный порядок РК", () => {
   const runtime = browser();
   const original = calendar(runtime).terms;

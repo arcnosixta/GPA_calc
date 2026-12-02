@@ -2,21 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Badge, Button, Card, EmptyState, Field, Input, Select } from "@/components/ui";
-import { formatCalendarRange, type CalendarRange, type CalendarTerm } from "@/lib/catalog-calendars";
-import { calendarTerm, readCalendars, saveCalendarMetadata, saveCalendarSource, saveCalendarTerm, type CalendarData, type CalendarMetadata, type SourceFields } from "@/lib/data/calendars";
+import { formatPublishedCalendarRange, type CalendarRange } from "@/lib/catalog-calendars";
+import { calendarRangeKeys, calendarRangeNames, calendarSeasonNames, sameCalendarRange, type PublishedCalendarTerm } from "@/lib/data/calendar-periods";
+import { readCalendars, readCalendarTerm, saveCalendarMetadata, saveCalendarSource, saveCalendarTerm, type CalendarData, type CalendarMetadata, type SourceFields } from "@/lib/data/calendars";
 import { canManageUniversity, managementErrorMessage, type readCatalog } from "@/lib/data/catalog";
 import type { Account } from "@/lib/data/profile";
 import type { Tables } from "@/lib/database";
 
 type Catalog = Awaited<ReturnType<typeof readCatalog>>;
-const names = { autumn: "Осенний семестр", spring: "Весенний семестр" };
-const rangeNames = { period: "Период семестра", rk1: "РК1", rk2: "РК2" };
-const rangeKeys = ["period", "rk1", "rk2"] as const;
-
-function sameRange(first: CalendarRange, second: CalendarRange) {
-  if (first === null || second === null) return first === second;
-  return first.kind === second.kind && first.start === second.start && first.end === second.end;
-}
 
 export function DatabaseCalendars({ account, catalog }: { account: Account; catalog: Catalog }) {
   const universities = catalog.universities.filter((item) => canManageUniversity(account, catalog, item.id));
@@ -71,7 +64,7 @@ function CalendarRecords({ university, year, account }: { university: Tables<"un
 
 function CalendarDetails({ account, calendar, university, data, onCalendar, onTerm, onSource }: {
   account: Account; calendar: Tables<"academic_calendars">; university: string; data: CalendarData;
-  onCalendar: (value: Tables<"academic_calendars">) => void; onTerm: (value: Tables<"calendar_terms">) => void; onSource: (value: Tables<"academic_sources">) => void;
+  onCalendar: (value: Tables<"academic_calendars">) => void; onTerm: (value: PublishedCalendarTerm) => void; onSource: (value: Tables<"academic_sources">) => void;
 }) {
   const [season, setSeason] = useState("autumn");
   const terms = data.terms.filter((item) => item.calendar_id === calendar.id);
@@ -81,55 +74,79 @@ function CalendarDetails({ account, calendar, university, data, onCalendar, onTe
     <div className="flex flex-wrap items-start justify-between gap-4"><div className="min-w-0"><h3 className="wrap-anywhere text-lg font-semibold">{university} · {calendar.academic_year}</h3><p className="mt-2 wrap-anywhere text-sm">{calendar.scope}</p></div><Badge variant="outline">{calendar.status === "official" ? "Официальный календарь" : calendar.status === "demo" ? "Демонстрационный пример" : "Редакция каталога"}</Badge></div>
     {source ? <div className="space-y-2 text-sm"><a href={source.url} target="_blank" rel="noopener noreferrer" className="wrap-anywhere underline">{source.title} (новая вкладка)</a><p>Область источника: {source.scope}</p><p>Дата сверки: {source.checked_at} · Учебный год: {source.academic_year}</p>{source.note && <p className="wrap-anywhere text-muted">{source.note}</p>}</div> : <p className="text-sm text-muted">Официальный источник для этой записи не указан.</p>}
     {!editable && <p className="text-sm text-muted">Официальный календарь изменяет администратор. Модератор может просматривать его сроки и источник.</p>}
-    <div role="group" aria-label="Семестр календаря" className="flex flex-wrap gap-4">{Object.entries(names).map(([value, title]) => <Button key={value} variant={season === value ? "primary" : "secondary"} aria-pressed={season === value} onClick={() => setSeason(value)}>{title}</Button>)}</div>
-    {!terms.some((item) => item.season === season) && <p>Сроки этого семестра не указаны.</p>}
-    {terms.map((term) => <div key={term.id} hidden={term.season !== season}><TermEditor row={term} year={calendar.academic_year} editable={editable} onSaved={onTerm} /></div>)}
+    <div role="group" aria-label="Семестр календаря" className="flex flex-wrap gap-4">{Object.entries(calendarSeasonNames).map(([value, title]) => <Button key={value} variant={season === value ? "primary" : "secondary"} aria-pressed={season === value} onClick={() => setSeason(value)}>{title}</Button>)}</div>
+    {!terms.some((item) => item.season === season) && <p>Сроки не опубликованы.</p>}
+    {terms.map((term) => <div key={term.id} hidden={term.season !== season}><TermEditor original={term} year={calendar.academic_year} editable={editable} onSaved={onTerm} /></div>)}
     {editable && <MetadataEditor key={`${calendar.id}:${calendar.status}`} calendar={calendar} sources={data.sources} admin={account.role === "admin"} onSaved={onCalendar} />}
     {account.role === "admin" && source && <SourceEditor key={source.id} source={source} onSaved={onSource} />}
   </Card>;
 }
 
-function TermEditor({ row, year, editable, onSaved }: { row: Tables<"calendar_terms">; year: string; editable: boolean; onSaved: (value: Tables<"calendar_terms">) => void }) {
-  let parsed: CalendarTerm | null = null;
-  let parseError = "";
-  try { parsed = calendarTerm(row); } catch (error) { parseError = managementErrorMessage(error); }
-  return parsed ? <ValidTermEditor row={row} original={parsed} year={year} editable={editable} onSaved={onSaved} /> : <p role="alert">{parseError}</p>;
-}
-
-function ValidTermEditor({ row, original, year, editable, onSaved }: { row: Tables<"calendar_terms">; original: CalendarTerm; year: string; editable: boolean; onSaved: (value: Tables<"calendar_terms">) => void }) {
+function TermEditor({ original, year, editable, onSaved }: {
+  original: PublishedCalendarTerm;
+  year: string;
+  editable: boolean;
+  onSaved: (value: PublishedCalendarTerm) => void;
+}) {
   const [draft, setDraft] = useState(original);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const changed = rangeKeys.filter((key) => !sameRange(original[key], draft[key]));
-  const errorId = `${row.id}-error`;
+  const changed = calendarRangeKeys.filter((key) => !sameCalendarRange(original[key], draft[key]));
+  const errorId = `${original.id}-error`;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (busy || !changed.length) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      const saved = await saveCalendarTerm(row, year, draft);
-      onSaved(saved); setDraft(calendarTerm(saved)); setEditing(false); setMessage("Сроки этого семестра сохранены в базе.");
+      const saved = await saveCalendarTerm(original, year, draft);
+      onSaved(saved); setDraft(saved); setEditing(false); setMessage("Сроки этого семестра сохранены в базе.");
+    } catch (error) { setError(managementErrorMessage(error)); }
+    finally { setBusy(false); }
+  }
+  async function refresh() {
+    setBusy(true); setError("");
+    try {
+      const current = await readCalendarTerm(original);
+      onSaved(current); setDraft(current); setEditing(false); setMessage("Сроки этого семестра перечитаны из базы.");
     } catch (error) { setError(managementErrorMessage(error)); }
     finally { setBusy(false); }
   }
   return <section className="space-y-4 rounded-xl border border-border p-4">
-    <h4 className="font-semibold">{names[original.season]}</h4>
-    <dl className="space-y-3 text-sm">{rangeKeys.map((key) => <div key={key}><dt className="text-muted">{rangeNames[key]}</dt><dd className="wrap-anywhere">{formatCalendarRange(original[key])}</dd></div>)}</dl>
+    <h4 className="font-semibold">{calendarSeasonNames[original.season]}</h4>
+    <dl className="space-y-3 text-sm">{calendarRangeKeys.map((key) => <div key={key}><dt className="text-muted">{calendarRangeNames[key]}</dt><dd className="wrap-anywhere">{formatPublishedCalendarRange(original[key])}</dd></div>)}</dl>
     {editable && !editing && <Button variant="secondary" onClick={() => { setDraft(original); setEditing(true); setMessage(""); }}>Изменить сроки семестра</Button>}
     {editing && <form noValidate onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted">Сохраняются период и оба РК только этого семестра. Другой семестр и описание календаря сохраняются отдельно.</p>
-      <fieldset disabled={busy} className="space-y-4">{rangeKeys.map((key) => <RangeEditor key={key} id={`${row.id}-${key}`} label={rangeNames[key]} value={draft[key]} errorId={error ? errorId : undefined} onChange={(value) => { setDraft({ ...draft, [key]: value }); setError(""); }} />)}</fieldset>
-      <section className="space-y-3 rounded-lg bg-surface-muted p-4" aria-label="Изменения перед сохранением"><h5 className="font-semibold">Изменения перед сохранением</h5>{!changed.length ? <p className="text-sm text-muted">Нет изменений.</p> : changed.map((key) => <div key={key} className="space-y-2 text-sm"><p className="font-semibold">{rangeNames[key]}</p><dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-muted">Было</dt><dd>{formatCalendarRange(original[key])}</dd></div><div><dt className="text-muted">Станет</dt><dd>{draft[key]?.kind === "dates" && (!draft[key].start || !draft[key].end) ? "Диапазон заполнен не полностью" : formatCalendarRange(draft[key])}</dd></div></dl></div>)}</section>
+      <fieldset disabled={busy} className="min-w-0 space-y-4">{calendarRangeKeys.map((key) => <RangeEditor key={key} id={`${original.id}-${key}`} label={calendarRangeNames[key]} value={draft[key]} errorId={error ? errorId : undefined} onChange={(value) => { setDraft({ ...draft, [key]: value }); setError(""); }} />)}</fieldset>
+      <section className="space-y-3 rounded-lg bg-surface-muted p-4" aria-label="Изменения перед сохранением"><h5 className="font-semibold">Изменения перед сохранением</h5>{!changed.length ? <p className="text-sm text-muted">Нет изменений.</p> : changed.map((key) => <div key={key} className="space-y-2 text-sm"><p className="font-semibold">{calendarRangeNames[key]}</p><dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-muted">Было</dt><dd>{formatPublishedCalendarRange(original[key])}</dd></div><div><dt className="text-muted">Станет</dt><dd>{formatPublishedCalendarRange(draft[key])}</dd></div></dl></div>)}</section>
       {error && <p id={errorId} role="alert" className="text-sm font-semibold">{error}</p>}
-      <div className="flex flex-wrap gap-4"><Button type="submit" disabled={busy || !changed.length}>{busy ? "Сохраняем…" : "Сохранить сроки семестра"}</Button><Button variant="secondary" disabled={busy} onClick={() => { setDraft(original); setError(""); setEditing(false); }}>Отмена</Button></div>
+      <div className="flex flex-wrap gap-4"><Button type="submit" disabled={busy || !changed.length}>Сохранить сроки семестра</Button><Button variant="secondary" disabled={busy} onClick={() => { setDraft(original); setError(""); setEditing(false); }}>Отмена</Button>{error && <Button variant="secondary" onClick={refresh}>Перечитать сроки из базы</Button>}</div>
+      {busy && <p role="status" className="text-sm text-muted">Ожидаем ответ базы…</p>}
     </form>}
     <p role="status" className="text-sm text-muted">{message}</p>
   </section>;
 }
 
 function RangeEditor({ id, label, value, errorId, onChange }: { id: string; label: string; value: CalendarRange; errorId?: string; onChange: (value: CalendarRange) => void }) {
-  return <fieldset className="min-w-0 space-y-3"><legend className="mb-3 text-sm font-semibold">{label}</legend><Field label="Формат срока" htmlFor={`${id}-kind`}><Select id={`${id}-kind`} value={value?.kind ?? "missing"} onChange={(event) => onChange(event.target.value === "dates" ? { kind: "dates", start: "", end: "" } : event.target.value === "weeks" ? { kind: "weeks", start: 1, end: 1 } : null)}><option value="missing">Срок не указан</option><option value="dates">Даты</option><option value="weeks">Недели</option></Select></Field>{value && <div className="grid min-w-0 gap-4 sm:grid-cols-2">{(["start", "end"] as const).map((key) => <Field key={key} label={`${label}: ${key === "start" ? "начало" : "конец"}`} htmlFor={`${id}-${key}`}><Input id={`${id}-${key}`} className="min-w-0 max-w-full" type={value.kind === "dates" ? "date" : "number"} min={value.kind === "weeks" ? 1 : undefined} max={value.kind === "weeks" ? 53 : undefined} step={1} required value={value[key]} aria-invalid={Boolean(errorId)} aria-describedby={errorId} onChange={(event) => onChange(value.kind === "dates" ? { ...value, [key]: event.target.value } : { ...value, [key]: Number(event.target.value) })} /></Field>)}</div>}</fieldset>;
+  return <fieldset className="min-w-0 space-y-3">
+    <legend className="mb-3 text-sm font-semibold">{label}</legend>
+    <Field label="Формат срока" htmlFor={`${id}-kind`}>
+      <Select id={`${id}-kind`} value={value?.kind ?? "missing"} onChange={(event) => {
+        const kind = event.target.value;
+        if (kind === "dates") onChange({ kind, start: "", end: "" });
+        else if (kind === "weeks") onChange({ kind, start: Number.NaN, end: Number.NaN });
+        else onChange(null);
+      }}>
+        <option value="missing">Сроки не опубликованы</option><option value="dates">Даты</option><option value="weeks">Недели</option>
+      </Select>
+    </Field>
+    {value && <div className="grid min-w-0 gap-4 sm:grid-cols-2">{(["start", "end"] as const).map((key) => <Field key={key} label={`${label}: ${key === "start" ? "начало" : "конец"}`} htmlFor={`${id}-${key}`}>
+      <Input id={`${id}-${key}`} className="min-w-0 max-w-full" type={value.kind === "dates" ? "date" : "number"}
+        min={value.kind === "weeks" ? 1 : undefined} max={value.kind === "weeks" ? 53 : undefined} step={1}
+        required value={Number.isNaN(value[key]) ? "" : value[key]} aria-invalid={Boolean(errorId)} aria-describedby={errorId}
+        onChange={(event) => onChange(value.kind === "dates" ? { ...value, [key]: event.target.value } : { ...value, [key]: event.target.valueAsNumber })} />
+    </Field>)}</div>}
+  </fieldset>;
 }
 
 function MetadataEditor({ calendar, sources, admin, onSaved }: { calendar: Tables<"academic_calendars">; sources: CalendarData["sources"]; admin: boolean; onSaved: (value: Tables<"academic_calendars">) => void }) {
