@@ -6,7 +6,7 @@ import type { QuizMatch } from "@/lib/data/gamification";
 import { roundClock } from "./quiz-clock";
 import { useQuizState } from "./use-quiz-state";
 
-export function QuizPanel({ userId }: { userId: string }) {
+export function QuizPanel({ userId, onWalletChange }: { userId: string; onWalletChange?: () => void }) {
   const { snapshot, error, busy, request } = useQuizState();
   const [now, setNow] = useState(Date.now);
   const [choice, setChoice] = useState<{ round: string; index: number } | null>(null);
@@ -15,6 +15,16 @@ export function QuizPanel({ userId }: { userId: string }) {
   const [sendingAnswer, setSendingAnswer] = useState(false);
   const match = snapshot?.state.match;
   const active = match?.status === "active";
+  const coins = snapshot?.state.wallet.coins;
+  const xp = snapshot?.state.wallet.xp;
+  const lastWallet = useRef<{ coins: number; xp: number } | null>(null);
+
+  useEffect(() => {
+    if (coins === undefined || xp === undefined) return;
+    const previous = lastWallet.current;
+    lastWallet.current = { coins, xp };
+    if (previous && (previous.coins !== coins || previous.xp !== xp)) onWalletChange?.();
+  }, [coins, xp, onWalletChange]);
 
   useEffect(() => {
     if (!active) return;
