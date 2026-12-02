@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Badge, Button, Card, PageHeader, buttonStyles } from "@/components/ui";
 import { readGamificationHome, setRankingParticipation, type GamificationHome } from "@/lib/data/gamification";
@@ -19,11 +20,19 @@ export function GamificationWorkspace() {
   const [saving, setSaving] = useState(false);
   const [revision, setRevision] = useState(0);
   const mutation = useRef<AbortController | null>(null);
-  const [tab, setTab] = useState<string>("rankings");
+  const requestedTab = useSearchParams().get("tab");
+  const tab = tabs.find((item) => item.id === requestedTab)?.id ?? "rankings";
   const [walletRevision, setWalletRevision] = useState(0);
   const [experienceRevision, setExperienceRevision] = useState(0);
   const refreshExperience = useCallback(() => setExperienceRevision((value) => value + 1), []);
   const walletChanged = useCallback(() => setWalletRevision((value) => value + 1), []);
+
+  function selectTab(id: typeof tabs[number]["id"]) {
+    if (id === tab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", id);
+    window.history.replaceState(null, "", url);
+  }
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next = index;
@@ -33,7 +42,7 @@ export function GamificationWorkspace() {
     else if (event.key === "End") next = tabs.length - 1;
     else return;
     event.preventDefault();
-    setTab(tabs[next].id);
+    selectTab(tabs[next].id);
     document.getElementById(`gamification-tab-${tabs[next].id}`)?.focus();
   }
 
@@ -71,7 +80,7 @@ export function GamificationWorkspace() {
     <div role="tablist" aria-label="Разделы геймификации" className="flex flex-wrap gap-3">
       {tabs.map((item, index) => <Button key={item.id} role="tab" id={`gamification-tab-${item.id}`}
         aria-controls={`gamification-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1}
-        variant={tab === item.id ? "primary" : "secondary"} onClick={() => setTab(item.id)} onKeyDown={(event) => moveTab(event, index)}>
+        variant={tab === item.id ? "primary" : "secondary"} onClick={() => selectTab(item.id)} onKeyDown={(event) => moveTab(event, index)}>
         {item.label}
       </Button>)}
     </div>
