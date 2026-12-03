@@ -12,7 +12,7 @@ export function forecastSubject(weeks: readonly WeeklyRow[], rk1: number | null,
   const actual = calculateWeeklyAssessment(weeks, rk1, rk2, exam);
   const observed = actual.weekly.filter((row) => row.average !== null);
   if (!observed.length) return null;
-  const recent = observed.slice(-6);
+  const recent = observed.slice(-8);
   const last = recent[recent.length - 1];
   const meanX = recent.reduce((sum, row) => sum + row.week_number, 0) / recent.length;
   const meanY = recent.reduce((sum, row) => sum + row.average!, 0) / recent.length;

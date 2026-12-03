@@ -45,6 +45,15 @@ test("rising and declining series change the projected result in the correct dir
     assert.ok(forecast.projectedWeeks.every((row)=>[row.lecture,row.practice,row.srsp].every((mark)=>mark>=0&&mark<=100)));
   }
 });
+test("trend uses the latest eight completed weeks and excludes earlier observations",()=>{
+  const recent=[100,100,70,70,70,70,70,70];
+  const first=forecastSubject(series([...Array(8).fill(20),...recent]),null,null,null);
+  const changedEarlier=forecastSubject(series([...Array(8).fill(90),...recent]),null,null,null);
+  assert.equal(first.trend,"declining");
+  assert.ok(first.slope<0,"the two earlier weeks in the eight-week window affect the trend");
+  assert.equal(first.slope,changedEarlier.slope);
+  assert.equal(first.assumptions.exam,changedEarlier.assumptions.exam);
+});
 test("forecast preserves partial actual cells and known RK/session instead of overwriting them",()=>{
   const rows=series([80,80]);rows[2].lecture=17;
   const copy=JSON.stringify(rows);

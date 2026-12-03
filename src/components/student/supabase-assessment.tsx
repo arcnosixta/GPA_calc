@@ -163,7 +163,7 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
     {book && !loading && <WeeklyProgress weeks={savedProgress} />}
     <Card className="space-y-3"><h2 className="text-lg font-semibold">Автоматический прогноз итога</h2>
       <p className="text-2xl font-semibold">{automaticForecast ? `${automaticForecast.score} из 100 · ${automaticForecast.grade} · GPA ${automaticForecast.gpa.toFixed(2)}` : "Недостаточно сохранённых данных"}</p>
-      <p className="text-sm leading-6 text-muted">Прогноз учитывает последние шесть полностью заполненных недель. Наклон тренда ослаблен до 60%, ограничен четырьмя баллами за неделю и четырьмя неделями вперёд. Неизвестные РК и сессия оцениваются по этой траектории; известные баллы сохраняются. Это предположение, а не оценка из ведомости.</p>
+      <p className="text-sm leading-6 text-muted">Прогноз учитывает последние восемь полностью заполненных недель. Наклон тренда ослаблен до 60%, ограничен четырьмя баллами за неделю и четырьмя неделями вперёд. Неизвестные РК и сессия оцениваются по этой траектории; известные баллы сохраняются. Это предположение, а не оценка из ведомости.</p>
       {automaticForecast && <p className="text-sm text-muted">Заполнено недель: {automaticForecast.observedWeeks} из 16. {automaticForecast.observedWeeks < 4 ? "Мало данных: при одной неделе предполагается сохранение её результата." : "При изменении сохранённых баллов прогноз пересчитывается."}</p>}
     </Card>
     {message && <p role="status">{message}</p>}
