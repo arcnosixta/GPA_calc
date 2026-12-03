@@ -1,6 +1,6 @@
 import type { Grade } from "./types";
 import { gradePoints, isAssessmentScore } from "@/components/student/integration-adapter";
-import { calculateWeeklyAssessment, createEmptyWeeks, summarizeCompleteWeeks, weeklyCategories, type WeeklyRow } from "./weekly-grading";
+import { calculateWeeklyAssessment, createEmptyWeeks, summarizeCompleteWeeks, weeklyCategories, FIRST_PERIOD_WEEKS, WEEK_COUNT, type WeeklyRow } from "./weekly-grading";
 import type { ProgressBook, ProgressWeek } from "./weekly-progress";
 
 export type LearningSubject = { id: string; title: string; semester: number; credits: number; grade: Grade | null };
@@ -32,7 +32,11 @@ export function forecastSubject(weeks: readonly WeeklyRow[], rk1: number | null,
     const projected = predict(empty.week_number);
     return { ...known, lecture: known.lecture ?? projected, practice: known.practice ?? projected, srsp: known.srsp ?? projected };
   });
-  const assumptions = { rk1: rk1 ?? predict(8), rk2: rk2 ?? predict(16), exam: exam ?? predict(17) };
+  const assumptions = {
+    rk1: rk1 ?? predict(FIRST_PERIOD_WEEKS),
+    rk2: rk2 ?? predict(WEEK_COUNT),
+    exam: exam ?? predict(WEEK_COUNT + 1),
+  };
   const result = calculateWeeklyAssessment(projectedWeeks, assumptions.rk1, assumptions.rk2, assumptions.exam);
   return { score: result.final_score!, grade: result.grade!, gpa: result.grade_points!, observedWeeks: observed.length,
     confidence: observed.length < 4 ? "low" : observed.length < 8 ? "medium" : "high",
@@ -44,10 +48,10 @@ export function analyzeSubject(subject: LearningSubject, book: ProgressBook | un
   const weeks = createEmptyWeeks().map((empty) => inputWeeks.find((row) => row.student_subject_id === subject.id && row.week_number === empty.week_number) ?? { ...empty, student_subject_id: subject.id });
   const result = calculateWeeklyAssessment(weeks, book?.rk1 ?? null, book?.rk2 ?? null, book?.exam ?? null);
   const complete = result.weekly.filter((week) => week.score !== null);
-  const hasSecondPeriod = book?.rk1 != null || weeks.some((row) => row.week_number >= 9 && weeklyCategories.some((key) => row[key] !== null));
-  const periodStart = selectedWeek === undefined ? hasSecondPeriod ? 9 : 1 : selectedWeek >= 9 ? 9 : 1;
+  const hasSecondPeriod = book?.rk1 != null || weeks.some((row) => row.week_number > FIRST_PERIOD_WEEKS && weeklyCategories.some((key) => row[key] !== null));
+  const periodStart = selectedWeek === undefined ? hasSecondPeriod ? FIRST_PERIOD_WEEKS + 1 : 1 : selectedWeek > FIRST_PERIOD_WEEKS ? FIRST_PERIOD_WEEKS + 1 : 1;
   const lastObserved = weeks.filter((row) => row.week_number >= periodStart && weeklyCategories.some((key) => row[key] !== null)).at(-1)?.week_number ?? periodStart;
-  const currentWeek = Math.max(periodStart, Math.min(periodStart + 7, selectedWeek ?? lastObserved));
+  const currentWeek = Math.max(periodStart, Math.min(periodStart === 1 ? FIRST_PERIOD_WEEKS : WEEK_COUNT, selectedWeek ?? lastObserved));
   const activeWeeks = weeks.filter((row) => row.week_number >= periodStart && row.week_number <= currentWeek);
   const current = summarizeCompleteWeeks(activeWeeks);
   const categoryMeans = weeklyCategories.map((category) => {

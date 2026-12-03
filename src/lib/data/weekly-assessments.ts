@@ -59,7 +59,7 @@ export async function readWeeklyAssessment(id: string, signal?: AbortSignal): Pr
 
 export async function saveWeeklyAssessment(id: string, input: WeeklyAssessmentInput, signal?: AbortSignal): Promise<WeeklyGradebook> {
   if (!isValidWeeklyRows(input.weeks) || ![input.rk1, input.rk2, input.exam].every(score)) {
-    invalid("Проверьте 16 недель и отдельные баллы РК1, РК2 и сессии. Допустимы числа от 0 до 100 или пустые поля.");
+    invalid("Проверьте 15 недель и отдельные баллы РК1, РК2 и сессии. Допустимы числа от 0 до 100 или пустые поля.");
   }
   const { client, user } = await requireUser();
   signal?.throwIfAborted();

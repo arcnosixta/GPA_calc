@@ -126,22 +126,22 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
     {book && draft && preview && editing && !loading && <Card className="min-w-0">
       <form method="post" className="space-y-6" onSubmit={(event) => { void save(event); }}>
         <div className="space-y-2">
-          <h2 className="text-lg font-semibold">Недельная ведомость · 16 недель</h2>
+          <h2 className="text-lg font-semibold">Недельная ведомость · 15 недель</h2>
           <p className="text-sm leading-6 text-muted">Каждую неделю заполните лекции, практику и СРСП баллами от 0 до 100. Пустое поле означает неизвестный балл. Ноль — известный результат и участвует в среднем.</p>
           <p className="text-xs leading-5 text-muted">Значения ниже — предпросмотр. Изменения применяются кнопкой сохранения.</p>
         </div>
         {([
-          { period: "period1", rk: "rk1", label: "Первая половина · недели 1–8", prefix: "weekly-first", start: 0, rkLabel: "РК1" },
-          { period: "period2", rk: "rk2", label: "Вторая половина · недели 9–16", prefix: "weekly-second", start: 8, rkLabel: "РК2" },
+          { period: "period1", rk: "rk1", label: "Первый период · недели 1–7", prefix: "weekly-first", start: 0, count: 7, rkLabel: "РК1" },
+          { period: "period2", rk: "rk2", label: "Второй период · недели 8–15", prefix: "weekly-second", start: 7, count: 8, rkLabel: "РК2" },
         ] as const).map((half) => <section key={half.period} aria-labelledby={half.prefix + "-heading"} className="min-w-0 space-y-5 rounded-xl border border-border p-4">
           <h3 id={half.prefix + "-heading"} className="font-semibold">{half.label}</h3>
-          <WeeklyGradeTable label={half.label} idPrefix={half.prefix} weeks={draft.weeks.slice(half.start, half.start + 8)}
+          <WeeklyGradeTable label={half.label} idPrefix={half.prefix} weeks={draft.weeks.slice(half.start, half.start + half.count)}
             summaries={preview.weekly} disabled={busy} onChange={setWeek} />
-          <PeriodMeans summary={preview[half.period]} />
+          <PeriodMeans summary={preview[half.period]} weekCount={half.count} />
           <StandaloneScoreField name={half.rk} label={half.rkLabel + " · отдельный балл"} value={draft[half.rk]}
             summary={preview.standalone[half.rk]} disabled={busy} onChange={(value) => setStandalone(half.rk, value)} />
           <dl className="rounded-lg bg-surface-muted p-4 text-sm">
-            <ScoreLine label={"Итог половины · среднее недельного результата и " + half.rkLabel} score={preview[half.period].half} />
+            <ScoreLine label={"Итог периода · среднее недельного результата и " + half.rkLabel} score={preview[half.period].half} />
           </dl>
         </section>)}
         <section aria-labelledby="weekly-session-heading" className="space-y-4 rounded-xl border border-border p-4">
@@ -150,7 +150,7 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
             disabled={busy} onChange={(value) => setStandalone("exam", value)} />
         </section>
         <div className="space-y-3 rounded-xl border border-border p-4">
-          <p className="text-sm leading-6 text-muted">Итог = первая половина × 30% + вторая половина × 30% + сессия × 40%. Для него нужны 48 недельных баллов, отдельные РК1, РК2 и сессия. Промежуточные значения не округляются при расчёте.</p>
+          <p className="text-sm leading-6 text-muted">Итог = первый период × 30% + второй период × 30% + сессия × 40%. Для него нужны 45 недельных баллов, отдельные РК1, РК2 и сессия. Первый период содержит 7 недель, второй — 8; каждый сохраняет вес 30%. Промежуточные значения не округляются при расчёте.</p>
           <p className="font-semibold">Предпросмотр итога — {preview.final_score === null ? "недостаточно данных" : preview.final_score + " из 100 · " + preview.grade + " · GPA " + preview.grade_points?.toFixed(2)}</p>
           <p className="text-sm">Сохранённый недельный итог — {book.final_score ?? "—"}{book.grade && " · " + book.grade + " · GPA " + book.grade_points?.toFixed(2)}</p>
         </div>
@@ -164,20 +164,21 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
     <Card className="space-y-3"><h2 className="text-lg font-semibold">Автоматический прогноз итога</h2>
       <p className="text-2xl font-semibold">{automaticForecast ? `${automaticForecast.score} из 100 · ${automaticForecast.grade} · GPA ${automaticForecast.gpa.toFixed(2)}` : "Недостаточно сохранённых данных"}</p>
       <p className="text-sm leading-6 text-muted">Прогноз учитывает последние восемь полностью заполненных недель. Наклон тренда ослаблен до 60%, ограничен четырьмя баллами за неделю и четырьмя неделями вперёд. Неизвестные РК и сессия оцениваются по этой траектории; известные баллы сохраняются. Это предположение, а не оценка из ведомости.</p>
-      {automaticForecast && <p className="text-sm text-muted">Заполнено недель: {automaticForecast.observedWeeks} из 16. {automaticForecast.observedWeeks < 4 ? "Мало данных: при одной неделе предполагается сохранение её результата." : "При изменении сохранённых баллов прогноз пересчитывается."}</p>}
+      {automaticForecast && <p className="text-sm text-muted">Заполнено недель: {automaticForecast.observedWeeks} из 15. {automaticForecast.observedWeeks < 4 ? "Мало данных: при одной неделе предполагается сохранение её результата." : "При изменении сохранённых баллов прогноз пересчитывается."}</p>}
     </Card>
     {message && <p role="status">{message}</p>}
   </div>;
 }
 
-function PeriodMeans({ summary }: {
+function PeriodMeans({ summary, weekCount }: {
   summary: ReturnType<typeof calculateWeeklyAssessment>["period1"];
+  weekCount: number;
 }) {
   return <dl className="grid gap-3 text-sm sm:grid-cols-2">
-      <ScoreLine label="Среднее лекций · 8 баллов" score={summary.lecture} />
-      <ScoreLine label="Среднее практики · 8 баллов" score={summary.practice} />
-      <ScoreLine label="Среднее СРСП · 8 баллов" score={summary.srsp} />
-      <ScoreLine label="Среднее недельных баллов · 24 балла" score={summary.overall} />
+      <ScoreLine label={`Среднее лекций · ${weekCount} баллов`} score={summary.lecture} />
+      <ScoreLine label={`Среднее практики · ${weekCount} баллов`} score={summary.practice} />
+      <ScoreLine label={`Среднее СРСП · ${weekCount} баллов`} score={summary.srsp} />
+      <ScoreLine label={`Среднее недельных баллов · количество: ${weekCount * 3}`} score={summary.overall} />
     </dl>;
 }
 

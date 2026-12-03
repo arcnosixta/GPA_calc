@@ -80,7 +80,7 @@ test("period changes send the exact year, term and week to both weekly RPCs", as
 });
 
 test("invalid periods and consent never reach the network", async () => {
-  for (const period of [{ academic_year: "2026-2028" }, { academic_year: "26-27" }, { academic_year: null }, { term: 0 }, { term: "1" }, { week: 0 }, { week: 17 }, { week: 1.5 }]) {
+  for (const period of [{ academic_year: "2026-2028" }, { academic_year: "26-27" }, { academic_year: null }, { term: 0 }, { term: "1" }, { week: 0 }, { week: 16 }, { week: 1.5 }]) {
     const api = adapter();
     await assert.rejects(api.readGamificationHome(undefined, period));
     await assert.rejects(api.setRankingParticipation(true, undefined, period));

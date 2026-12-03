@@ -187,7 +187,7 @@ export async function readPublicProfile(targetUserId: string, signal?: AbortSign
     !value.customization.display_item_ids.every((id) => typeof id === "string") || !Array.isArray(value.items) ||
     !value.items.every((item) => isRecord(item) && ["id", "kind", "asset_key", "title"].every((key) => typeof item[key] === "string")) ||
     !isRecord(value.charts) || typeof value.charts.academic_year !== "string" || (value.charts.term !== 1 && value.charts.term !== 2) ||
-    !Array.isArray(value.charts.weeks) || !value.charts.weeks.every((row) => isRecord(row) && typeof row.week === "number" && Number.isInteger(row.week) && row.week >= 1 && row.week <= 16 &&
+    !Array.isArray(value.charts.weeks) || !value.charts.weeks.every((row) => isRecord(row) && typeof row.week === "number" && Number.isInteger(row.week) && row.week >= 1 && row.week <= 15 &&
       typeof row.gpa === "number" && Number.isFinite(row.gpa) && row.gpa >= 0 && row.gpa <= 4 && positiveInteger(row.credits))) throw new Error("Unexpected public profile");
   await checkUser(verified.data.user.id);
   return value as PublicProfile;

@@ -9,7 +9,7 @@ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.
 function fixture({identities=["owner","owner"],failure=null}={}){
   const ids=Array.from({length:205},(_,i)=>`subject-${i}`);
   const books=ids.map((student_subject_id)=>({student_subject_id,rk1:null,rk2:null,exam:null}));
-  const weeks=ids.flatMap((student_subject_id)=>Array.from({length:16},(_,i)=>({student_subject_id,week_number:i+1,lecture:null,practice:null,srsp:null})));
+  const weeks=ids.flatMap((student_subject_id)=>Array.from({length:15},(_,i)=>({student_subject_id,week_number:i+1,lecture:null,practice:null,srsp:null})));
   const calls=[];let authCalls=0;
   const client={from(table){
     const call={table,ids:[],start:0,end:199};calls.push(call);
@@ -22,9 +22,9 @@ function fixture({identities=["owner","owner"],failure=null}={}){
   new Script(compiled).runInContext(context);
   return {...context.exports,ids,calls};
 }
-test("weekly reads chunk subject IDs and paginate past the API page without truncating sixteen-week data",async()=>{
+test("weekly reads chunk subject IDs and paginate past the API page without truncating fifteen-week data",async()=>{
   const api=fixture();const data=await api.readWeeklyProgress(api.ids,"owner");
-  assert.equal(data.books.length,205);assert.equal(data.weeks.length,205*16);
+  assert.equal(data.books.length,205);assert.equal(data.weeks.length,205*15);
   assert.ok(api.calls.every((call)=>call.ids.length<=100));assert.ok(api.calls.some((call)=>call.start>=200));
 });
 test("changed and unexpected owners cannot return personal weekly rows",async()=>{

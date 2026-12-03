@@ -8,6 +8,7 @@ import type { ProgressBook, ProgressWeek } from "@/lib/weekly-progress";
 import { earnsCredits } from "./integration-adapter";
 import { WeeklyGpaOverview } from "./weekly-gpa-overview";
 import { SubjectListFilters } from "./subject-list-filters";
+import { FIRST_PERIOD_WEEKS, WEEK_COUNT } from "@/lib/weekly-grading";
 
 export function LearningOverview({ subjects, books, weeks, year, pathname }: {
   subjects: LearningSubject[]; books: ProgressBook[]; weeks: ProgressWeek[]; year: string; pathname: string;
@@ -22,10 +23,10 @@ export function LearningOverview({ subjects, books, weeks, year, pathname }: {
   const semester = chosenSemester !== null && semesters.includes(chosenSemester) ? chosenSemester : defaultSemester;
   const activeIds = subjects.filter((subject) => subject.semester === semester).map((subject) => subject.id);
   const activeWeeks = weeks.filter((row) => activeIds.includes(row.student_subject_id));
-  const second = books.some((book) => activeIds.includes(book.student_subject_id) && book.rk1 !== null) || activeWeeks.some((row) => row.week_number >= 9 && [row.lecture,row.practice,row.srsp].some((mark) => mark !== null));
-  const start = second ? 9 : 1;
+  const second = books.some((book) => activeIds.includes(book.student_subject_id) && book.rk1 !== null) || activeWeeks.some((row) => row.week_number > FIRST_PERIOD_WEEKS && [row.lecture,row.practice,row.srsp].some((mark) => mark !== null));
+  const start = second ? FIRST_PERIOD_WEEKS + 1 : 1;
   const defaultWeek = Math.max(start, ...activeWeeks.filter((row) => row.week_number >= start && [row.lecture,row.practice,row.srsp].some((mark) => mark !== null)).map((row) => row.week_number));
-  const week = chosenWeek ?? defaultWeek;
+  const week = Math.max(1, Math.min(WEEK_COUNT, chosenWeek ?? defaultWeek));
   const analyses = subjects.map((subject) => analyzeSubject(subject, books.find((book) => book.student_subject_id === subject.id), weeks, subject.semester === semester ? week : undefined));
   const visible = analyses.filter((item) => item.subject.semester === semester);
   const yearSummary = aggregateLearning(analyses);
@@ -39,7 +40,7 @@ export function LearningOverview({ subjects, books, weeks, year, pathname }: {
         {(semesters.length ? semesters : [1]).map((number) => <option key={number} value={number}>{Math.ceil(number/2)} курс · {(number-1)%2+1} семестр</option>)}
       </Select></Field>
       <Field label="Текущая неделя" htmlFor="learning-week"><Select id="learning-week" value={week} onChange={(event) => setWeek(Number(event.target.value))}>
-        {Array.from({length:16},(_,i) => <option key={i+1} value={i+1}>Неделя {i+1}</option>)}
+        {Array.from({length:WEEK_COUNT},(_,i) => <option key={i+1} value={i+1}>Неделя {i+1}</option>)}
       </Select></Field>
     </Card>
     {progress ? <div className="grid gap-4 md:grid-cols-3">
@@ -47,7 +48,7 @@ export function LearningOverview({ subjects, books, weeks, year, pathname }: {
       <ResultCard title="GPA за семестр" value={termSummary.actual.gpa} forecast={termSummary.forecast.gpa} summary={termSummary} />
       <Card className="space-y-3"><h2 className="text-sm text-muted">Текущий GPA последней заполненной недели</h2><p className="text-3xl font-semibold">{termSummary.latest.gpa?.toFixed(2) ?? "—"}</p><p className="text-xs text-muted">{termSummary.latestWeek === null ? "Нет полной тройки баллов." : `Неделя ${termSummary.latestWeek} · ${termSummary.latest.subjects} предм. · ${termSummary.latest.credits} кр.`}</p></Card>
     </div> : pathname === "/dashboard" ? <div className="grid gap-4 md:grid-cols-3">
-      <Card className="space-y-3"><h2 className="text-sm text-muted">Текущий GPA · недели {week >= 9 ? 9 : 1}–{week}</h2><p className="text-3xl font-semibold">{termSummary.current.gpa?.toFixed(2) ?? "—"}</p><p className="text-xs text-muted">Накопленный средний с начала половины: {termSummary.current.subjects} предм. · {termSummary.current.credits} кр. После РК1 начинается новый период 9–16.</p></Card>
+      <Card className="space-y-3"><h2 className="text-sm text-muted">Текущий GPA · недели {week > FIRST_PERIOD_WEEKS ? FIRST_PERIOD_WEEKS + 1 : 1}–{week}</h2><p className="text-3xl font-semibold">{termSummary.current.gpa?.toFixed(2) ?? "—"}</p><p className="text-xs text-muted">Накопленный средний с начала периода: {termSummary.current.subjects} предм. · {termSummary.current.credits} кр. После РК1 начинается новый период 8–15.</p></Card>
       <Card className="space-y-3"><h2 className="text-sm text-muted">Автопрогноз GPA к концу семестра</h2><p className="text-3xl font-semibold">{termSummary.forecast.gpa?.toFixed(2) ?? "—"}</p><Coverage summary={termSummary} /></Card>
       <Card className="space-y-3"><h2 className="text-sm text-muted">Освоено кредитов за год</h2><p className="text-3xl font-semibold">{subjects.filter((subject) => earnsCredits(subject.grade)).reduce((sum,subject) => sum+subject.credits,0)}</p><p className="text-xs text-muted">Только завершённые предметы с проходной итоговой оценкой.</p></Card>
     </div> : null}

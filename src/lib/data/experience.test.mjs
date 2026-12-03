@@ -52,11 +52,11 @@ test("no graded credits and no recorded XP remain valid empty data", async () =>
 
 test("weekly basis and a valid active period are required, including unknown week", async () => {
   for (const patch of [{ basis: undefined }, { basis: "semester" }, { academic_year: "2026-2028" }, { term: 0 },
-    { term: "1" }, { week: 0 }, { week: 15 }, { week: 7.5 }, { week: null },
+    { term: "1" }, { week: 0 }, { week: 16 }, { week: 7.5 }, { week: null },
     { graded_credits: 0, current_gpa: null }, { current_gpa: null }]) {
     await assert.rejects(fixture({ ...valid, ...patch }).read(user), /Unexpected experience response/);
   }
-  const spring = { ...valid, term: 2, week: 14 };
+  const spring = { ...valid, term: 2, week: 15 };
   assert.deepEqual(await fixture(spring).read(user), spring);
 });
 

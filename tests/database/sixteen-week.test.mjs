@@ -25,7 +25,7 @@ const home = (user = users[0], week = null) => asUser(user,
   async () => (await db.query("select public.weekly_gamification_home($1,$2,$3) as data", [period.academic_year, period.term, week])).rows[0].data);
 const denied = (action, code = "42501") => assert.rejects(action, (error) => error.code === code);
 
-describe("sixteen-week learning migration and shared academic-year entities", { concurrency: false }, () => {
+describe("historical sixteen-week learning migration before the fifteen-week model", { concurrency: false }, () => {
   before(async () => {
     db = new PGlite();
     await db.exec(`
@@ -40,7 +40,7 @@ describe("sixteen-week learning migration and shared academic-year entities", { 
     const names = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
     const target = names.find((name) => name.endsWith("_sixteen_week_academic_years.sql"));
     assert.ok(target);
-    for (const name of names.filter((name) => name !== target)) await db.exec(await readFile(new URL(name, directory), "utf8"));
+    for (const name of names.filter((name) => name < target)) await db.exec(await readFile(new URL(name, directory), "utf8"));
     period = (await db.query("select * from private.weekly_ranking_calendar(statement_timestamp())")).rows[0];
     semester = period.term === 1 ? 5 : 6;
     for (const id of users) await db.query("insert into auth.users(id,email) values($1,$2)", [id, `${id}@example.invalid`]);

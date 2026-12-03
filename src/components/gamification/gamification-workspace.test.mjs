@@ -7,7 +7,7 @@ import ts from "typescript";
 const code = ts.transpileModule(readFileSync(new URL("./gamification-workspace.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const home = (week) => ({ basis: "weekly_v1", available_weeks: [1,2,3,4,5,16], period: { academic_year: "2026-2027", term: 1, week, previous_week: week - 1 },
+const home = (week) => ({ basis: "weekly_v1", available_weeks: [1,2,3,4,5,15], period: { academic_year: "2026-2027", term: 1, week, previous_week: week - 1 },
   me: { user_id: "authenticated-user", ranking_enabled: false, gpa: null, graded_credits: 0, graded_subjects: 0, perfect_gpa: false,
     growth: null, baseline_gpa: null, comparison_gpa: null, comparison_credits: 0, compared_subjects: 0 }, rankings: { gpa: [], growth: [] } });
 
