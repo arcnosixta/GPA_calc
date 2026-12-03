@@ -67,9 +67,9 @@ function home(value: unknown): value is GamificationHome {
   if (!record(value) || value.basis !== "weekly_v1" || !record(value.period) || !record(value.me) || !record(value.rankings)) return false;
   const period = value.period;
   if (!academicYear(period.academic_year) || ![1, 2].includes(Number(period.term)) || typeof period.term !== "number" ||
-    !number(period.week) || !Number.isInteger(period.week) || period.week < 1 || period.week > 16 ||
+    !number(period.week) || !Number.isInteger(period.week) || period.week < 1 || period.week > 15 ||
     period.previous_week !== (period.week === 1 ? null : period.week - 1)) return false;
-  if (!Array.isArray(value.available_weeks) || value.available_weeks.some((week) => !Number.isInteger(week) || week < 1 || week > 16) || new Set(value.available_weeks).size !== value.available_weeks.length) return false;
+  if (!Array.isArray(value.available_weeks) || value.available_weeks.some((week) => !Number.isInteger(week) || week < 1 || week > 15) || new Set(value.available_weeks).size !== value.available_weeks.length) return false;
   const me = value.me;
   return typeof me.user_id === "string" && typeof me.display_name === "string" && typeof me.ranking_enabled === "boolean" &&
     nullableGpa(me.gpa) && coverage(me) &&
@@ -103,8 +103,8 @@ function parse<T>(value: unknown, validate: (value: unknown) => value is T): T {
 function periodArgs(period: RankingPeriodInput = {}) {
   if ((period.academic_year !== undefined && !academicYear(period.academic_year)) ||
     (period.term !== undefined && period.term !== 1 && period.term !== 2) ||
-    (period.week !== undefined && (!Number.isInteger(period.week) || period.week < 1 || period.week > 16))) {
-    invalid("Выберите учебный год в формате 2026-2027, полугодие и неделю от 1 до 16.");
+    (period.week !== undefined && (!Number.isInteger(period.week) || period.week < 1 || period.week > 15))) {
+    invalid("Выберите учебный год в формате 2026-2027, полугодие и неделю от 1 до 15.");
   }
   return {
     ...(period.academic_year === undefined ? {} : { p_academic_year: period.academic_year }),

@@ -165,7 +165,7 @@ export function GamificationWorkspace() {
         <Field htmlFor="ranking-week" label="Неделя"><Select id="ranking-week" value={week} disabled={saving || loading || !home?.available_weeks.length} onChange={(event) => {
           const value = Number(event.target.value); setWeek(value); reload({ academic_year: year, term, week: value });
         }}>
-          {Array.from({ length: 16 }, (_, index) => {
+          {Array.from({ length: 15 }, (_, index) => {
             const value = index + 1, available = home?.available_weeks.includes(value);
             return <option key={value} value={value} disabled={!available}>Неделя {value}{available ? "" : " · нет баллов"}</option>;
           })}

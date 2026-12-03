@@ -2,8 +2,9 @@ import { gradeFromScore, gradePoints, isAssessmentScore } from "@/components/stu
 import type { Grade } from "./types";
 
 export const weeklyCategories = ["lecture", "practice", "srsp"] as const;
-export const WEEK_COUNT = 16;
-export const HALF_WEEKS = 8;
+export const WEEK_COUNT = 15;
+export const FIRST_PERIOD_WEEKS = 7;
+export const SECOND_PERIOD_WEEKS = 8;
 export type WeeklyCategory = typeof weeklyCategories[number];
 export type WeeklyRow = { week_number: number; lecture: number | null; practice: number | null; srsp: number | null };
 export type ScoreSummary = { average: number | null; score: number | null; grade: Grade | null; grade_points: number | null };
@@ -52,12 +53,13 @@ function values(rows: readonly WeeklyRow[]): Term[] {
 }
 
 function period(rows: readonly WeeklyRow[], rk: number | null) {
+  const marks = rows.length * 3;
   return {
-    lecture: summarize(rows.map((row) => ({ value: row.lecture, weight: 1 })), 8),
-    practice: summarize(rows.map((row) => ({ value: row.practice, weight: 1 })), 8),
-    srsp: summarize(rows.map((row) => ({ value: row.srsp, weight: 1 })), 8),
-    overall: summarize(values(rows), 24),
-    half: summarize([...values(rows), { value: rk, weight: 24 }], 48),
+    lecture: summarize(rows.map((row) => ({ value: row.lecture, weight: 1 })), rows.length),
+    practice: summarize(rows.map((row) => ({ value: row.practice, weight: 1 })), rows.length),
+    srsp: summarize(rows.map((row) => ({ value: row.srsp, weight: 1 })), rows.length),
+    overall: summarize(values(rows), marks),
+    half: summarize([...values(rows), { value: rk, weight: marks }], marks * 2),
   };
 }
 
@@ -65,9 +67,17 @@ export function calculateWeeklyAssessment(weeks: readonly WeeklyRow[], rk1: numb
   const structureValid = weeks.length <= WEEK_COUNT && new Set(weeks.map((row) => row.week_number)).size === weeks.length &&
     weeks.every((row) => Number.isInteger(row.week_number) && row.week_number >= 1 && row.week_number <= WEEK_COUNT);
   const rows = createEmptyWeeks().map((empty) => structureValid ? weeks.find((row) => row.week_number === empty.week_number) ?? empty : empty);
-  const period1 = period(rows.slice(0, HALF_WEEKS), rk1);
-  const period2 = period(rows.slice(HALF_WEEKS), rk2);
-  const final = summarize([...values(rows), { value: rk1, weight: 24 }, { value: rk2, weight: 24 }, { value: exam, weight: 64 }], 160);
+  const firstRows = rows.slice(0, FIRST_PERIOD_WEEKS);
+  const secondRows = rows.slice(FIRST_PERIOD_WEEKS);
+  const period1 = period(firstRows, rk1);
+  const period2 = period(secondRows, rk2);
+  // Different week counts still contribute exactly 15% of the final each;
+  // independent RK1/RK2 contribute 15% each and the session contributes 40%.
+  const final = summarize([
+    ...values(firstRows).map((term) => ({ ...term, weight: 8 })),
+    ...values(secondRows).map((term) => ({ ...term, weight: 7 })),
+    { value: rk1, weight: 168 }, { value: rk2, weight: 168 }, { value: exam, weight: 448 },
+  ], 1120);
   return {
     final_score: final.score, grade: final.grade, grade_points: final.grade_points,
     half1: period1.half.average, half2: period2.half.average, period1, period2,

@@ -688,6 +688,52 @@ export type Database = {
         }
         Relationships: []
       }
+      weekly_assessment_archives: {
+        Row: {
+          archived_at: string
+          lecture: number | null
+          practice: number | null
+          reason: string
+          srsp: number | null
+          student_subject_id: string
+          week_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string
+          lecture?: number | null
+          practice?: number | null
+          reason?: string
+          srsp?: number | null
+          student_subject_id: string
+          week_number: number
+        }
+        Update: {
+          archived_at?: string
+          lecture?: number | null
+          practice?: number | null
+          reason?: string
+          srsp?: number | null
+          student_subject_id?: string
+          week_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "weekly_assessment_archives_student_subject_id_fkey"
+            columns: ["student_subject_id"]
+            isOneToOne: false
+            referencedRelation: "student_results"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "weekly_assessment_archives_student_subject_id_fkey"
+            columns: ["student_subject_id"]
+            isOneToOne: false
+            referencedRelation: "student_subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weekly_assessments: {
         Row: {
           lecture: number | null

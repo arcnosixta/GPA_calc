@@ -7,7 +7,7 @@ import { test } from "node:test";
 import ts from "typescript";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const rows = () => Array.from({ length: 16 }, (_, i) => ({ week_number: i + 1, lecture: null, practice: null, srsp: null }));
+const rows = () => Array.from({ length: 15 }, (_, i) => ({ week_number: i + 1, lecture: null, practice: null, srsp: null }));
 const empty = (enabled = false) => ({ enabled, weeks: rows(), rk1: null, rk2: null, exam: null, half1: null, half2: null, final_score: null, grade: null, grade_points: null });
 const ok = (data) => ({ data, error: null });
 
@@ -67,7 +67,7 @@ test("save sends one complete book and uses fresh server readback, never client 
 
 test("invalid full-book input fails before auth and network requests", async () => {
   for (const change of [
-    (book) => book.weeks.pop(), (book) => { book.weeks[15].week_number = 1; },
+    (book) => book.weeks.pop(), (book) => { book.weeks[14].week_number = 1; },
     (book) => { book.weeks[0].lecture = 101; }, (book) => { book.rk1 = NaN; },
     (book) => { book.exam = undefined; },
   ]) {

@@ -18,10 +18,10 @@ const subject={id:"a",title:"Java",semester:5,credits:3,grade:null};
 const book={student_subject_id:"a",rk1:null,rk2:null,exam:null};
 const series=(scores,id="a")=>weekly.createEmptyWeeks().map((row,i)=>({...row,student_subject_id:id,lecture:scores[i]??null,practice:scores[i]??null,srsp:scores[i]??null}));
 
-test("16 weeks retain exact 30/30/40 formula with eight weeks in each half",()=>{
-  const result=weekly.calculateWeeklyAssessment(series(Array(16).fill(80)),90,70,100);
+test("15 weeks retain 30/30/40 weighting with seven and eight weeks",()=>{
+  const result=weekly.calculateWeeklyAssessment(series(Array(15).fill(80)),90,70,100);
   assert.equal(result.half1,85);assert.equal(result.half2,75);assert.equal(result.final_score,88);
-  const missing=series(Array(16).fill(80));missing[15].srsp=null;
+  const missing=series(Array(15).fill(80));missing[14].srsp=null;
   assert.equal(weekly.calculateWeeklyAssessment(missing,90,70,100).final_score,null);
 });
 test("flat observations stay flat; one point is low confidence and unknown remains unknown",()=>{
@@ -47,8 +47,8 @@ test("rising and declining series change the projected result in the correct dir
 });
 test("trend uses the latest eight completed weeks and excludes earlier observations",()=>{
   const recent=[100,100,70,70,70,70,70,70];
-  const first=forecastSubject(series([...Array(8).fill(20),...recent]),null,null,null);
-  const changedEarlier=forecastSubject(series([...Array(8).fill(90),...recent]),null,null,null);
+  const first=forecastSubject(series([...Array(7).fill(20),...recent]),null,null,null);
+  const changedEarlier=forecastSubject(series([...Array(7).fill(90),...recent]),null,null,null);
   assert.equal(first.trend,"declining");
   assert.ok(first.slope<0,"the two earlier weeks in the eight-week window affect the trend");
   assert.equal(first.slope,changedEarlier.slope);
@@ -67,8 +67,8 @@ test("current GPA is cumulative in the active half, resets after RK1, and includ
   assert.equal(first.current.score,70);assert.equal(first.current.grade_points,2.33);
   assert.equal(first.latestGpa,1.67);
   const reset=analyzeSubject(subject,{...book,rk1:70},series([80,60]));
-  assert.equal(reset.periodStart,9);assert.equal(reset.current.grade_points,null);
-  const later=series([80]);later[8]={...later[8],lecture:0,practice:0,srsp:0};
+  assert.equal(reset.periodStart,8);assert.equal(reset.current.grade_points,null);
+  const later=series([80]);later[7]={...later[7],lecture:0,practice:0,srsp:0};
   assert.equal(analyzeSubject(subject,book,later).current.grade_points,0);
 });
 test("annual forecast combines factual and predicted records with honest coverage",()=>{

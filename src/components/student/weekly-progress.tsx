@@ -3,7 +3,7 @@ import type { WeeklySummary } from "@/lib/weekly-grading";
 
 export function WeeklyProgress({ weeks }: { weeks: WeeklySummary[] }) {
   const hasScores = weeks.some((week) => week.grade_points !== null);
-  const x = (week: number) => 36 + (week - 1) * 548 / 15;
+  const x = (week: number) => 36 + (week - 1) * 548 / 14;
   const y = (gpa: number) => 180 - gpa * 40;
   const segments: string[] = [];
   let current = "";
