@@ -17,6 +17,8 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { resolveWorkspaceView, siteRoutes } from "@/lib/site-routes";
 import { SupabaseAssessment } from "./supabase-assessment";
 import { LearningOverview } from "./learning-overview";
+import { StudyGoalsPage } from "./study-goals-page";
+import type { StudyGoalRepository } from "@/lib/data/study-goal-contract";
 
 type Loaded = { account: Account; catalog: ProfileCatalog; study: StudyData; years: AcademicYear[]; weekly: Awaited<ReturnType<typeof readWeeklyProgress>> };
 
@@ -24,7 +26,7 @@ function hasCompleteProfile(account: Account) {
   return Boolean(account.profile.first_name.trim() && account.profile.last_name.trim() && account.profile.group_id);
 }
 
-export function SupabaseWorkspace({ children }: { children: ReactNode }) {
+export function SupabaseWorkspace({ children, goalRepository }: { children: ReactNode; goalRepository?: StudyGoalRepository }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const router = useRouter();
@@ -120,7 +122,7 @@ export function SupabaseWorkspace({ children }: { children: ReactNode }) {
     </section> : <>
       <PageHeader title={pathname.startsWith("/subjects/") ? "Результаты предмета" : Object.values(siteRoutes).find((route) => route.path === pathname)?.title ?? "Учебное пространство"} description={`${state.account.profile.first_name} ${state.account.profile.last_name}`} />
       {pathname !== "/profile" && !pathname.startsWith("/subjects/") && <YearSelector year={year} years={state.years} onChange={(value) => router.replace(`${pathname}?year=${value}`)} />}
-      <WorkspaceContent key={`${state.account.user.id}:${pathname}:${year}`} pathname={pathname} year={year} state={state} onSaved={refreshStudy} onProfile={() => void reload()} />
+      <WorkspaceContent key={`${state.account.user.id}:${pathname}:${year}`} pathname={pathname} year={year} state={state} onSaved={refreshStudy} onProfile={() => void reload()} goalRepository={goalRepository} initialSemester={Number(search.get("semester")) || undefined} />
     </>;
 
   const group = state?.catalog.groups.find((item) => item.id === state.account.profile.group_id);
@@ -136,7 +138,7 @@ function YearSelector({ year, years, onChange }: { year: string; years: Academic
   </Select></Field></div>;
 }
 
-function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathname: string; year: string; state: Loaded; onSaved: () => Promise<void>; onProfile: (profile: Account["profile"]) => void }) {
+function WorkspaceContent({ pathname, year, state, onSaved, onProfile, goalRepository, initialSemester }: { pathname: string; year: string; state: Loaded; onSaved: () => Promise<void>; onProfile: (profile: Account["profile"]) => void; goalRepository?: StudyGoalRepository; initialSemester?: number }) {
   const { account, catalog, study, weekly } = state;
   const rows = study.results.filter((item) => item.academic_year === year);
   if (pathname === "/profile") return <PersonalProfile account={account} catalog={catalog} onProfileSaved={onProfile}
@@ -144,9 +146,12 @@ function WorkspaceContent({ pathname, year, state, onSaved, onProfile }: { pathn
   if (pathname.startsWith("/subjects/")) {
     const result = study.results.find((item) => item.id === pathname.split("/").pop());
     if (!result) return <Card><p>Предмет не найден в вашем личном плане.</p><Link href="/subjects" className="underline">Вернуться к предметам</Link></Card>;
-    return <><Card><h2 className="text-xl font-semibold break-words">{result.title}</h2><p>{result.academic_year} · семестр {result.semester} · {result.credits} кр.</p></Card><SupabaseAssessment result={result} onSaved={onSaved} /></>;
+    return <><Card><h2 className="text-xl font-semibold break-words">{result.title}</h2><p>{result.academic_year} · семестр {result.semester} · {result.credits} кр.</p></Card><SupabaseAssessment result={result} onSaved={onSaved} userId={account.user.id} goalRepository={goalRepository} /></>;
   }
   if (!["/dashboard", "/subjects", "/progress", "/progress/simulator", "/progress/goals"].includes(pathname)) return <Card><p>Этот раздел ещё не подключён к личному аккаунту.</p><Link href="/dashboard" className="underline">Вернуться на главную</Link></Card>;
-  const subjects = rows.flatMap((item) => item.id && item.semester !== null && item.credits !== null ? [{ id:item.id, title:item.title ?? "Предмет", semester:item.semester, credits:item.credits, grade:item.grade }] : []);
-  return <LearningOverview subjects={subjects} books={weekly.books} weeks={weekly.weeks} year={year} pathname={pathname} />;
+  const subjects = rows.flatMap((item) => item.id && item.semester !== null ? [{ id:item.id, title:item.title ?? "Предмет", semester:item.semester, credits:item.credits ?? 0, grade:item.grade }] : []);
+  const goalDataError = rows.some((item) => !item.id || item.semester === null || item.credits === null || item.credits <= 0) ? "Не у всех личных предметов указаны семестр и сохранённые кредиты. Исправьте данные плана; неполные предметы нельзя исключать из цели." : undefined;
+  const yearLabel = state.years.find((item) => item.id === year)?.label ?? year;
+  if (pathname === "/progress/goals") return <StudyGoalsPage userId={account.user.id} year={year} yearLabel={yearLabel} subjects={subjects} books={weekly.books} weeks={weekly.weeks} initialSemester={initialSemester} repository={goalRepository} dataError={goalDataError} />;
+  return <LearningOverview subjects={subjects} books={weekly.books} weeks={weekly.weeks} year={year} pathname={pathname} userId={account.user.id} goalRepository={goalRepository} yearLabel={yearLabel} initialSemester={initialSemester} goalDataError={goalDataError} />;
 }

@@ -9,12 +9,16 @@ import { earnsCredits } from "./integration-adapter";
 import { WeeklyGpaOverview } from "./weekly-gpa-overview";
 import { SubjectListFilters } from "./subject-list-filters";
 import { FIRST_PERIOD_WEEKS, WEEK_COUNT } from "@/lib/weekly-grading";
+import type { StudyGoalRepository } from "@/lib/data/study-goal-contract";
+import { StudyGoalPanel } from "./study-goal-panel";
+import { goalSubjects } from "./study-goal-ui";
 
-export function LearningOverview({ subjects, books, weeks, year, pathname }: {
+export function LearningOverview({ subjects, books, weeks, year, pathname, userId, goalRepository, yearLabel = year, initialSemester, goalDataError }: {
   subjects: LearningSubject[]; books: ProgressBook[]; weeks: ProgressWeek[]; year: string; pathname: string;
+  userId?: string; goalRepository?: StudyGoalRepository; yearLabel?: string; initialSemester?: number; goalDataError?: string;
 }) {
   const semesters = [...new Set(subjects.map((subject) => subject.semester))].sort((a,b) => a-b);
-  const [chosenSemester, setSemester] = useState<number | null>(null);
+  const [chosenSemester, setSemester] = useState<number | null>(initialSemester ?? null);
   const [chosenWeek, setWeek] = useState<number | null>(null);
   const observedSemesters = semesters.filter((number) => subjects.some((subject) => subject.semester === number && weeks.some((row) => row.student_subject_id === subject.id && [row.lecture,row.practice,row.srsp].some((mark) => mark !== null))));
   const month = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Almaty", month: "numeric" }).format(new Date()));
@@ -52,9 +56,15 @@ export function LearningOverview({ subjects, books, weeks, year, pathname }: {
       <Card className="space-y-3"><h2 className="text-sm text-muted">Автопрогноз GPA к концу семестра</h2><p className="text-3xl font-semibold">{termSummary.forecast.gpa?.toFixed(2) ?? "—"}</p><Coverage summary={termSummary} /></Card>
       <Card className="space-y-3"><h2 className="text-sm text-muted">Освоено кредитов за год</h2><p className="text-3xl font-semibold">{subjects.filter((subject) => earnsCredits(subject.grade)).reduce((sum,subject) => sum+subject.credits,0)}</p><p className="text-xs text-muted">Только завершённые предметы с проходной итоговой оценкой.</p></Card>
     </div> : null}
+    {userId && year && (pathname === "/dashboard" || pathname === "/progress") && <StudyGoalPanel
+      userId={userId} repository={goalRepository} scope={{ kind: "semester", academicYearId: year, semester }}
+      title="Цель GPA семестра" contextLabel={`${yearLabel} · семестр ${semester}`} compact dataError={goalDataError}
+      subjects={goalSubjects(subjects.filter((item) => item.semester === semester), books, weeks)}
+      subjectNames={Object.fromEntries(subjects.map((item) => [item.id, item.title]))}
+      href={`/progress/goals?year=${encodeURIComponent(year)}&semester=${semester}`} />}
     {pathname === "/dashboard" && <Card className="space-y-4"><h2 className="text-lg font-semibold">Предметы, которым нужно внимание</h2>
       {sorted.some((item) => item.current.grade_points !== null) ? <ul className="space-y-4">{sorted.filter((item) => item.current.grade_points !== null).slice(0,3).map((item) => <li key={item.subject.id}>
-        <Link href={`/subjects/${item.subject.id}?year=${year}`} className="font-semibold underline underline-offset-4">{item.subject.title} · GPA {item.current.grade_points!.toFixed(2)}</Link><p className="mt-1 text-sm text-muted">{item.recommendation}</p>
+        <Link href={`/subjects/${item.subject.id}?year=${year}`} className="break-words font-semibold underline underline-offset-4">{item.subject.title} · GPA {item.current.grade_points!.toFixed(2)}</Link><p className="mt-1 text-sm text-muted">{item.recommendation}</p>
       </li>)}</ul> : <p className="text-sm text-muted">Заполните недельные баллы: рекомендации появятся по вашим результатам.</p>}
     </Card>}
     {progress && <>
@@ -76,7 +86,7 @@ function ResultCard({title,value,forecast,summary}:{title:string;value:number|nu
   return <Card className="space-y-3"><h2 className="text-sm text-muted">{title}</h2><p className="text-3xl font-semibold">{value?.toFixed(2) ?? "—"}</p><p className="text-sm">Автопрогноз: <strong>{forecast?.toFixed(2) ?? "—"}</strong></p><Coverage summary={summary} /></Card>;
 }
 function SubjectCards({items,year}:{items:SubjectLearning[];year:string}) {
-  return <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{items.map((item) => <li key={item.subject.id}>
+  return <ul className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{items.map((item) => <li key={item.subject.id} className="min-w-0">
     <Link href={`/subjects/${item.subject.id}?year=${year}`} className="block h-full rounded-xl border border-border p-4 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-4">
       <h3 className="break-words font-semibold">{item.subject.title}</h3><p className="mt-2 text-xs text-muted">Семестр {item.subject.semester} · {item.subject.credits} кр.</p>
       <p className="mt-4 text-2xl font-semibold">GPA {item.current.grade_points?.toFixed(2) ?? "—"}</p><p className="mt-1 text-xs text-muted">Недели {item.periodStart}–{item.currentWeek} · заполнено {item.completedPeriodWeeks} из {item.currentWeek-item.periodStart+1}</p>

@@ -11,18 +11,20 @@ import { calculateWeeklyAssessment, type ScoreSummary, type WeeklyCategory } fro
 import { gradePoints } from "./integration-adapter";
 import { WeeklyGradeTable } from "./weekly-grade-table";
 import { WeeklyProgress } from "./weekly-progress";
+import type { StudyGoalRepository } from "@/lib/data/study-goal-contract";
+import { StudyGoalPanel } from "./study-goal-panel";
 
 function historicalAssessment(result: StudentResult) {
   return [result.grade, result.final_score, result.rk1, result.rk2, result.exam, result.legacy_rk1, result.legacy_rk2,
     result.practice_rk1, result.srsp_rk1, result.practice_rk2, result.srsp_rk2].some((value) => value !== null && value !== undefined);
 }
 
-export function SupabaseAssessment(props: { result: StudentResult; onSaved: () => Promise<void> }) {
+export function SupabaseAssessment(props: { result: StudentResult; onSaved: () => Promise<void>; userId?: string; goalRepository?: StudyGoalRepository }) {
   return <WeeklyAssessmentEditor key={props.result.id ?? "missing-subject"} {...props} />;
 }
 
-function WeeklyAssessmentEditor({ result, onSaved }: {
-  result: StudentResult; onSaved: () => Promise<void>;
+function WeeklyAssessmentEditor({ result, onSaved, userId, goalRepository }: {
+  result: StudentResult; onSaved: () => Promise<void>; userId?: string; goalRepository?: StudyGoalRepository;
 }) {
   const [book, setBook] = useState<WeeklyGradebook | null>(null);
   const [draft, setDraft] = useState<WeeklyAssessmentInput | null>(null);
@@ -123,7 +125,7 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
       <p className="text-sm leading-6 text-muted">Для прежних баллов недельная история не восстанавливается. После сохранения новой ведомости итог будет рассчитываться по её данным. Пока новые данные неполные, новый итог не определён.</p>
       <Button disabled={busy} onClick={() => { setEditing(true); setMessage(""); }}>Начать недельную ведомость</Button>
     </Card>}
-    {book && draft && preview && editing && !loading && <Card className="min-w-0">
+    {book && draft && preview && editing && !loading && <Card className="min-w-0 [&_[role=region]]:relative">
       <form method="post" className="space-y-6" onSubmit={(event) => { void save(event); }}>
         <div className="space-y-2">
           <h2 className="text-lg font-semibold">Недельная ведомость · 15 недель</h2>
@@ -166,6 +168,12 @@ function WeeklyAssessmentEditor({ result, onSaved }: {
       <p className="text-sm leading-6 text-muted">Прогноз учитывает последние восемь полностью заполненных недель. Наклон тренда ослаблен до 60%, ограничен четырьмя баллами за неделю и четырьмя неделями вперёд. Неизвестные РК и сессия оцениваются по этой траектории; известные баллы сохраняются. Это предположение, а не оценка из ведомости.</p>
       {automaticForecast && <p className="text-sm text-muted">Заполнено недель: {automaticForecast.observedWeeks} из 15. {automaticForecast.observedWeeks < 4 ? "Мало данных: при одной неделе предполагается сохранение её результата." : "При изменении сохранённых баллов прогноз пересчитывается."}</p>}
     </Card>
+    {book && userId && result.id && <StudyGoalPanel userId={userId} repository={goalRepository}
+      scope={{ kind: "subject", studentSubjectId: result.id }} title="Цель GPA предмета"
+      contextLabel={`${result.title} · ${result.academic_year} · семестр ${result.semester}`}
+      subjects={[!book.enabled && result.grade ? { id: result.id, credits: result.credits ?? 0, kind: "completed", grade: result.grade }
+        : { id: result.id, credits: result.credits ?? 0, kind: "weekly", gradebook: book }]}
+      href={`/progress/goals?year=${encodeURIComponent(result.academic_year ?? "")}&semester=${result.semester ?? 1}`} />}
     {message && <p role="status">{message}</p>}
   </div>;
 }
