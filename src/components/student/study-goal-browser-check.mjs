@@ -5,6 +5,7 @@ import { mkdir, writeFile, unlink, rmdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { createProfileFixture, sessionCookie, users } from "../../../tests/profile/browser-fixture.mjs";
+import { attachStudyGoalsTransport } from "../../../tests/database/study-goals-browser-transport.mjs";
 
 const fixture = await createProfileFixture({ appPort: 3162, apiPort: 3163 });
 const { base, api, query, queryAsUser } = fixture;
@@ -26,7 +27,7 @@ import { createEmptyWeeks } from "@/lib/weekly-grading";
 let records: StudyGoalRecord[] = [], failing = false, delayed = false;
 const wait = () => new Promise((done) => setTimeout(done, delayed ? 700 : 20));
 const repository: StudyGoalRepository = {
-  async list(user) { const snapshot = records.filter((item) => item.userId === user); await wait(); if (failing) throw new Error("Repository test failure"); return snapshot; },
+  async list(user) { const snapshot = records.filter((item) => item.userId === user); await new Promise((done) => setTimeout(done, 20)); if (failing) throw new Error("Repository test failure"); return snapshot; },
   async save(user, draft) { await wait(); if (failing) throw new Error("Repository test failure"); const item = { ...draft, id: user + JSON.stringify(draft.scope), userId: user, createdAt: "test", updatedAt: "test" }; records = [...records.filter((r) => r.id !== item.id), item]; return item; },
   async remove(user, id) { await wait(); if (failing) throw new Error("Repository test failure"); records = records.filter((r) => r.userId !== user || r.id !== id); }
 };
@@ -65,27 +66,20 @@ export default function Page() {
   browser = await chromium.launch({ channel: process.env.STUDY_GOAL_BROWSER_CHANNEL ?? "chrome", headless: true });
   const context = await browser.newContext({ viewport: { width: 360, height: 900 }, reducedMotion: "reduce" });
   await context.addCookies([sessionCookie(users[0], base)]);
-  // Extend the existing local fixture's read transports without modifying shared tests.
-  await context.route(api + "/rest/v1/**", async (route) => {
-    const url = new URL(route.request().url());
-    const table = url.pathname.split("/").at(-1);
-    if (!["academic_years", "weekly_gradebooks", "weekly_assessments"].includes(table)) return route.continue();
-    const rows = (await queryAsUser(users[0], `select * from public.${table}`)).rows.filter((row) => [...url.searchParams].every(([key, value]) => !value.startsWith("in.(") || value.slice(4, -1).split(",").includes(String(row[key]))));
-    if (table === "academic_years") for (const row of rows) {
-      row.starts_on = new Date(row.starts_on).toISOString().slice(0, 10);
-      row.ends_on = new Date(row.ends_on).toISOString().slice(0, 10);
-    }
-    // Match PostgREST's JSON numbers; PGlite returns raw numeric columns as strings.
-    if (table !== "academic_years") for (const row of rows) for (const key of ["lecture", "practice", "srsp", "rk1", "rk2", "exam"]) {
-      if (row[key] !== undefined && row[key] !== null) row[key] = Number(row[key]);
-    }
-    await route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": base }, body: JSON.stringify(rows) });
-  });
+  await attachStudyGoalsTransport(context, { api, base, queryAsUser });
   page = await context.newPage(); page.setDefaultTimeout(25_000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("response", async (response) => { if (!response.ok() && response.url().startsWith(api)) console.error(response.status(), response.url(), await response.text()); });
   const target = () => page.getByLabel("Цель GPA · от 0 до 4", { exact: true }).first();
-  const calculate = () => page.getByRole("button", { name: "Рассчитать цель", exact: true }).first().click();
+  async function ready() {
+    await target().waitFor();
+    await page.waitForFunction(() => { const input = document.querySelector('input[name="target"]'); return input && !input.disabled; });
+  }
+  const calculate = async () => {
+    await ready();
+    await page.getByRole("button", { name: "Сохранить цель", exact: true }).first().click();
+    if (await target().getAttribute("aria-invalid") !== "true") await page.getByText("Цель сохранена и перечитана.", { exact: true }).first().waitFor();
+  };
   async function overflow() {
     await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
@@ -98,7 +92,7 @@ export default function Page() {
   }
 
   await page.goto(base + `/subjects/${personal.id}?year=2026-2027`);
-  await target().waitFor();
+  await ready();
   const forecast = page.getByRole("heading", { name: "Автоматический прогноз итога", exact: true }).locator("..");
   const forecastBefore = await forecast.innerText();
   await calculate();
@@ -125,11 +119,11 @@ export default function Page() {
   await page.getByText("Недельная ведомость сохранена. Итог и автоматический прогноз обновлены.", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "Цель недостижима", exact: true }).waitFor();
   await page.goto(base + `/subjects/${secondPersonal.id}?year=2026-2027`);
-  await target().waitFor(); assert.equal(await target().inputValue(), "");
+  await ready(); assert.equal(await target().inputValue(), "");
   await page.goto(base + `/subjects/${personal.id}?year=2026-2027`);
-  await target().waitFor(); assert.equal(await target().inputValue(), "");
+  await ready(); assert.equal(await target().inputValue(), "3.4");
   await page.getByRole("link", { name: "Все цели выбранного семестра" }).click();
-  await page.getByLabel("Семестр", { exact: true }).waitFor();
+  await page.getByLabel("Семестр", { exact: true }).waitFor(); await ready();
   assert.equal(new URL(page.url()).searchParams.get("semester"), "3");
   assert.equal(await target().inputValue(), "");
   await target().fill("3.4"); await calculate();
@@ -139,17 +133,19 @@ export default function Page() {
     await page.screenshot({ path: `coverage/study-goals/goals-${width}.png`, fullPage: true });
   }
   await page.getByLabel("Семестр", { exact: true }).selectOption("4");
+  await page.getByText("2026-2027 учебный год · семестр 4", { exact: true }).waitFor(); await ready();
   assert.equal(await target().inputValue(), "");
   await target().fill("3"); await calculate();
   await page.getByRole("heading", { name: "Недостаточно данных", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Удалить черновик", exact: true }).first().click();
+  await page.getByRole("button", { name: "Удалить цель", exact: true }).first().click();
+  await page.getByText("Цель удалена.", { exact: true }).waitFor();
   assert.equal(await target().inputValue(), "");
   await page.getByLabel("Учебный год", { exact: true }).selectOption("2025-2026");
   await page.getByText("В этом учебном году нет личных предметов", { exact: false }).waitFor();
   await overflow();
   for (const path of ["/dashboard", "/progress"]) {
     await page.goto(base + path + "?year=2026-2027&semester=3");
-    await target().waitFor(); await target().fill("3"); await calculate();
+    await ready(); await target().fill("3"); await calculate();
     await page.getByRole("heading", { name: "Цель GPA семестра", exact: true }).waitFor();
     assert.equal(await page.locator("#main-content").getByRole("alert").count(), 0);
     assert.match(await page.getByRole("link", { name: "Все цели выбранного семестра" }).getAttribute("href"), /year=2026-2027&semester=3/);
@@ -159,7 +155,7 @@ export default function Page() {
   const completeWeeks = weeks.map((row) => ({ ...row, lecture: 70, practice: 70, srsp: 70 }));
   await queryAsUser(users[0], "select public.weekly_gradebook_save($1,$2::jsonb,70,70,70)", [personal.id, JSON.stringify(completeWeeks)]);
   await page.goto(base + `/subjects/${personal.id}?year=2026-2027`);
-  await target().fill("0"); await calculate();
+  await ready(); await target().fill("0"); await calculate();
   await page.getByRole("heading", { name: "Цель достигнута", exact: true }).waitFor();
   await page.getByText("Нет оставшихся изменяемых значений", { exact: false }).waitFor();
   await target().fill("4"); await calculate();
@@ -167,7 +163,7 @@ export default function Page() {
   console.log("PASS real subject, dashboard, progress, goals; five statuses; contexts; facts; 320/360px");
 
   await page.goto(base + "/study-goals-ui-check");
-  await page.getByRole("button", { name: "Сохранить цель", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Сохранить цель", exact: true }).waitFor(); await ready();
   await target().fill("3,4");
   await page.getByRole("button", { name: "Сохранить цель", exact: true }).click();
   await page.getByText("Цель сохранена и перечитана.", { exact: true }).waitFor();
@@ -186,6 +182,7 @@ export default function Page() {
   await page.getByRole("button", { name: "Toggle delay" }).click();
   await target().fill("2.5"); await page.getByRole("button", { name: "Сохранить цель", exact: true }).click();
   await page.getByText("Загружаем или обновляем цель…", { exact: true }).waitFor();
+  await pause(100); // Finish the short pre-save read; delay the write response itself.
   await page.getByRole("button", { name: "Switch owner" }).click();
   await page.getByText("Цель ещё не задана.", { exact: false }).waitFor();
   await pause(1000); assert.equal(await target().inputValue(), "");
