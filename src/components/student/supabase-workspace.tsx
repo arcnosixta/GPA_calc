@@ -19,6 +19,7 @@ import { SupabaseAssessment } from "./supabase-assessment";
 import { LearningOverview } from "./learning-overview";
 import { StudyGoalsPage } from "./study-goals-page";
 import type { StudyGoalRepository } from "@/lib/data/study-goal-contract";
+import { studyGoalRepository } from "@/lib/data/study-goals";
 
 type Loaded = { account: Account; catalog: ProfileCatalog; study: StudyData; years: AcademicYear[]; weekly: Awaited<ReturnType<typeof readWeeklyProgress>> };
 
@@ -26,7 +27,7 @@ function hasCompleteProfile(account: Account) {
   return Boolean(account.profile.first_name.trim() && account.profile.last_name.trim() && account.profile.group_id);
 }
 
-export function SupabaseWorkspace({ children, goalRepository }: { children: ReactNode; goalRepository?: StudyGoalRepository }) {
+export function SupabaseWorkspace({ children, goalRepository = studyGoalRepository }: { children: ReactNode; goalRepository?: StudyGoalRepository }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const router = useRouter();

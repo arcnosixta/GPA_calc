@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button, Card, Field, Input } from "@/components/ui";
-import type { StudyGoalRecord, StudyGoalRepository, StudyGoalScope } from "@/lib/data/study-goal-contract";
+import type { StudyGoalRepository, StudyGoalScope } from "@/lib/data/study-goal-contract";
 import { calculateSemesterGoal, calculateSubjectGoal, minimumScoreForGoal, type GoalOutcome, type GoalPlan, type SemesterGoalSubject, type SubjectGoalResult } from "@/lib/study-goals";
 import { goalScopeKey, goalStatusText, parseGoalInput, parseWeeklyScenario } from "./study-goal-ui";
+import { usePersistedStudyGoals } from "./use-persisted-study-goals";
 
 export type StudyGoalPanelProps = {
   userId: string;
@@ -28,77 +29,52 @@ export function StudyGoalPanel(props: StudyGoalPanelProps) {
 function GoalEditor({ userId, scope, subjects, subjectNames = {}, title, contextLabel, repository, compact, href, dataError }: StudyGoalPanelProps) {
   const id = useId();
   const form = useRef<HTMLFormElement>(null);
-  const request = useRef<AbortController | null>(null);
   const [value, setValue] = useState("");
   const [target, setTarget] = useState<number | null>(null);
-  const [record, setRecord] = useState<StudyGoalRecord | null>(null);
   const [validation, setValidation] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(Boolean(repository));
-  const [loaded, setLoaded] = useState(!repository);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const [weeklyValue, setWeeklyValue] = useState("");
   const [futureWeeklyScore, setFutureWeeklyScore] = useState<number | undefined>();
   const [weeklyError, setWeeklyError] = useState("");
-  const scopeKey = goalScopeKey(scope);
+  const persistence = usePersistedStudyGoals(userId, scope, repository);
+  const { record, busy, loaded, error, load } = persistence;
   const focus = (name = "target") => form.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.focus();
 
   useEffect(() => {
-    const abort = new AbortController();
-    request.current = abort;
+    let active = true;
     const timer = setTimeout(async () => {
-      if (!repository) { setLoaded(true); setBusy(false); request.current = null; return; }
-      setBusy(true); setLoaded(false); setError("");
-      try {
-        const records = await repository.list(userId, abort.signal);
-        if (abort.signal.aborted) return;
-        if (records.some((item) => item.userId !== userId)) throw new Error("Владелец целей изменился. Повторите загрузку.");
-        const saved = records.find((item) => goalScopeKey(item.scope) === scopeKey) ?? null;
-        setRecord(saved); setValue(saved ? String(saved.targetGpa) : ""); setTarget(saved?.targetGpa ?? null); setLoaded(true);
-      } catch (cause) {
-        if (!abort.signal.aborted) setError(goalError(cause));
-      } finally { if (!abort.signal.aborted) { setBusy(false); request.current = null; } }
+      if (!repository) return;
+      const result = await load();
+      if (active && result.ok) {
+        setValue(result.record ? String(result.record.targetGpa) : "");
+        setTarget(result.record?.targetGpa ?? null);
+      }
     }, 0);
-    return () => { clearTimeout(timer); abort.abort(); request.current?.abort(); };
-  }, [repository, userId, scopeKey, revision]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [repository, load, revision]);
 
   async function mutate(remove: boolean) {
-    if (request.current || busy || !loaded) return;
+    if (busy || !loaded) return;
     const parsed = parseGoalInput(value);
     const weeklyScore = parseWeeklyScenario(weeklyValue);
     if (!remove && parsed === null) {
       setValidation("Введите GPA от 0 до 4, не больше двух знаков после запятой или точки."); focus(); return;
     }
     if (!remove && weeklyScore === null) { setWeeklyError("Введите балл от 0 до 100 или оставьте поле пустым для автоматического сценария."); focus("weekly"); return; }
-    setValidation(""); setWeeklyError(""); setError(""); setNotice("");
+    setValidation(""); setWeeklyError(""); setNotice("");
     if (!repository) {
       setTarget(remove ? null : parsed);
       setFutureWeeklyScore(remove ? undefined : weeklyScore ?? undefined);
       if (remove) { setValue(""); setWeeklyValue(""); setNotice("Черновик удалён."); focus(); }
       return;
     }
-    const abort = new AbortController(); request.current = abort; setBusy(true);
-    try {
-      if (remove) {
-        if (record) await repository.remove(userId, record.id, abort.signal);
-      } else {
-        const saved = await repository.save(userId, { scope, targetGpa: parsed! }, abort.signal);
-        if (saved.userId !== userId || goalScopeKey(saved.scope) !== scopeKey) throw new Error("Ответ относится к другой цели. Повторите загрузку.");
-      }
-      if (abort.signal.aborted) return;
-      const records = await repository.list(userId, abort.signal);
-      if (abort.signal.aborted) return;
-      if (records.some((item) => item.userId !== userId)) throw new Error("Владелец целей изменился. Повторите загрузку.");
-      const saved = records.find((item) => goalScopeKey(item.scope) === scopeKey) ?? null;
-      if (remove ? saved !== null : saved?.targetGpa !== parsed) throw new Error("Не удалось подтвердить изменение цели. Повторите загрузку.");
-      setRecord(saved); setTarget(saved?.targetGpa ?? null); setValue(saved ? String(saved.targetGpa) : "");
-      setFutureWeeklyScore(remove ? undefined : weeklyScore ?? undefined);
-      setNotice(remove ? "Цель удалена." : "Цель сохранена и перечитана.");
-      if (remove) { setWeeklyValue(""); focus(); }
-    } catch (cause) {
-      if (!abort.signal.aborted) { setError(goalError(cause)); setLoaded(false); }
-    } finally { if (!abort.signal.aborted) { setBusy(false); request.current = null; } }
+    const result = remove ? await persistence.remove() : await persistence.save(parsed!);
+    if (!result.ok) return;
+    setTarget(result.record?.targetGpa ?? null); setValue(result.record ? String(result.record.targetGpa) : "");
+    setFutureWeeklyScore(remove ? undefined : weeklyScore ?? undefined);
+    setNotice(remove ? "Цель удалена." : "Цель сохранена и перечитана.");
+    if (remove) { setWeeklyValue(""); focus(); }
   }
 
   const dirty = target !== null && (parseGoalInput(value) !== target || parseWeeklyScenario(weeklyValue) !== futureWeeklyScore);
@@ -133,7 +109,7 @@ function GoalEditor({ userId, scope, subjects, subjectNames = {}, title, context
           <Input id={`${id}-weekly`} name="weekly" inputMode="decimal" value={weeklyValue} disabled={busy || !loaded} aria-invalid={Boolean(weeklyError)} aria-describedby={`${id}-weekly-hint${weeklyError ? ` ${id}-weekly-error` : ""}`} onChange={(event) => { setWeeklyValue(event.target.value); setWeeklyError(""); }} />
         </Field></div></details>}
       <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy || !loaded}>{repository ? "Сохранить цель" : "Рассчитать цель"}</Button>
-        <Button variant="secondary" disabled={busy || !loaded || (target === null && value === "")} onClick={() => void mutate(true)}>{repository ? "Удалить цель" : "Удалить черновик"}</Button></div>
+        <Button variant="secondary" disabled={busy || !loaded || (repository ? record === null : target === null && value === "")} onClick={() => void mutate(true)}>{repository ? "Удалить цель" : "Удалить черновик"}</Button></div>
     </form>
     {notice && <p role="status">{notice}</p>}
     {dirty && <p role="status" className="text-sm">Ввод изменён. Ниже предыдущий расчёт для GPA {target?.toFixed(2)}; примените новую цель и сценарий кнопкой.</p>}
