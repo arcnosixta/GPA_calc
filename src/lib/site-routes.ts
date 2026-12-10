@@ -1,4 +1,4 @@
-import type { DemoRole } from "@/lib/demo-session";
+import type { AppRole } from "@/lib/database";
 
 export type RoutePhase = "mvp" | "after-mvp" | "after-chats";
 export type RouteOwner = "kural" | "akylbek" | "koishyman";
@@ -26,6 +26,7 @@ export const siteRoutes = {
   resetPassword: { path: "/reset-password", title: "Новый пароль", summary: "Экран установки нового пароля.", phase: "mvp", owner: "akylbek", section: "account" },
   logout: { path: "/logout", title: "Выход", summary: "Экран завершения сеанса.", phase: "mvp", owner: "akylbek", section: "account" },
   profile: { path: "/profile", title: "Личный кабинет", summary: "Личные и учебные данные пользователя.", phase: "mvp", owner: "akylbek", section: "study" },
+  studentProfile: { path: "/students/[userId]", title: "Профиль участника", summary: "Публичный профиль и учебные достижения участника.", phase: "mvp", owner: "akylbek", section: "community" },
   universities: { path: "/management/universities", title: "Университеты", summary: "Каталог университетов и их учебных направлений.", phase: "mvp", owner: "koishyman", section: "management" },
   programs: { path: "/management/programs", title: "Направления", summary: "Направления университетов и их учебные планы.", phase: "mvp", owner: "koishyman", section: "management" },
   groups: { path: "/management/groups", title: "Учебные группы", summary: "Группы, программы и назначенные модераторы.", phase: "mvp", owner: "koishyman", section: "management" },
@@ -79,12 +80,12 @@ export const redirectRoutes = {
 
 const staffOnlyRoutes = ["management", "universities", "programs", "groups", "semesters", "studyPlans", "moderation", "competitionManagement"] as const;
 
-export function canOpenWorkspaceRoute(path: string, role: DemoRole) {
+export function canOpenWorkspaceRoute(path: string, role: AppRole) {
   if (path === siteRoutes.users.path) return role === "admin";
   return role !== "student" || !staffOnlyRoutes.some((id) => siteRoutes[id].path === path);
 }
 
-export function resolveWorkspaceView(path: string, role: DemoRole, profileComplete: boolean) {
+export function resolveWorkspaceView(path: string, role: AppRole, profileComplete: boolean) {
   if (!canOpenWorkspaceRoute(path, role)) return "forbidden";
   const personalPage = isSubjectDetailsPath(path) || [
     siteRoutes.dashboard.path, siteRoutes.profile.path, siteRoutes.setup.path,

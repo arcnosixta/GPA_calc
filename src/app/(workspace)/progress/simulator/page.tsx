@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { RouteScaffold } from "@/components/layout/route-scaffold";
 import { siteRoutes } from "@/lib/site-routes";
 
 export const metadata: Metadata = { title: siteRoutes.simulator.title };
 
 export default function Page() {
-  return <RouteScaffold page="simulator" />;
+  // SupabaseWorkspace calculates the forecast from saved study results.
+  return null;
 }

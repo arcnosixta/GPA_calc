@@ -146,7 +146,7 @@ describe("ScholarPath database migration and access rules", { concurrency: false
       (select count(*) from public.study_groups) as groups,
       (select count(*) from public.study_plan_items) as plans,
       (select count(*) from public.calendar_terms) as terms`)).rows[0];
-    await db.exec("update public.subjects set credits = 9 where id = 'math'");
+    await db.exec("update public.subjects set credits = 9 where id = 'qa-math'");
     await db.exec(seed);
     const afterCounts = (await db.query(`select
       (select count(*) from public.subjects) as subjects,
@@ -154,7 +154,8 @@ describe("ScholarPath database migration and access rules", { concurrency: false
       (select count(*) from public.study_plan_items) as plans,
       (select count(*) from public.calendar_terms) as terms`)).rows[0];
     assert.deepEqual(afterCounts, beforeCounts);
-    assert.equal((await db.query("select credits from public.subjects where id = 'math'")).rows[0].credits, 9);
+    assert.equal((await db.query("select credits from public.subjects where id = 'qa-math'")).rows[0].credits, 9);
+    assert.equal((await db.query("select count(*)::int as count from public.universities where id in ('central','digital')")).rows[0].count, 0);
     assert.equal((await db.query("select count(*) from auth.users")).rows[0].count, beforeUsers);
     for (const table of ["student_subjects", "assessments", "grade_forecasts"]) {
       assert.equal(Number((await db.query(`select count(*) from public.${table}`)).rows[0].count), 0);

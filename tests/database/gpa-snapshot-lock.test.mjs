@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -36,6 +37,7 @@ before(async () => {
     await db.exec(await readFile(new URL(file, directory), "utf8"));
   }
   await db.query("insert into auth.users(id) values ($1),($2)", [user, other]);
+  await loadTestCatalog(db);
 });
 after(async () => { await db?.close(); });
 beforeEach(async () => { await db.exec("begin"); });

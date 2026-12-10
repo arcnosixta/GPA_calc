@@ -30,7 +30,6 @@ Windows, Node 22.15.0 и npm 10.9.2. Прогон PGlite применяет ве
 | `node --test tests/database/calendar-periods-postgres.test.mjs` | 2/2. Новый и старый способы записи, защита при параллельном переводе в официальный статус |
 | `node tests/gamification/shop-browser-check.mjs` | PASS на production. Таймаут, повтор покупки, начисление XP через heartbeat, три роли, 320/360 px |
 | `npm run test:profile` | 36/36. Проверки API аватаров, профиля и RLS |
-| `node tests/profile/demo-browser-check.mjs` | PASS. Демо-вход, настройка, 360 px, перезагрузка |
 | `npm run test:profile:browser` | PASS. Оформление, GIF, новый вход, начисление XP после записи сессии и восстановление после ошибки чтения |
 | `node tests/calendar/calendar-browser-check.mjs` | PASS. Модератор записывает DATE, два студента перечитывают, администратор удаляет срок |
 | `node --test scripts/site-routes.test.mjs` с `SCHOLARPATH_CHECK_URL` | 12/12. 28 экранов, 5 перенаправлений, ссылки Auth и 404 |
@@ -59,7 +58,7 @@ $env:CALENDAR_BROWSER_CHANNEL = 'msedge'
 node tests/calendar/calendar-browser-check.mjs
 ```
 
-Для HTTP-проверки и деморежима используется обычная сборка без переменных Supabase. Команды запуска HTTP-сервера и теста выполняются в разных терминалах.
+Для HTTP-проверки используется сборка с настроенным подключением Supabase. Команды запуска HTTP-сервера и теста выполняются в разных терминалах.
 
 ```powershell
 npm run build
@@ -70,13 +69,11 @@ node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3118
 $env:SCHOLARPATH_CHECK_URL = 'http://127.0.0.1:3118'
 node --test scripts/site-routes.test.mjs
 $env:PROFILE_BROWSER_CHANNEL = 'msedge'
-node tests/profile/demo-browser-check.mjs
 ```
 
 Для сборки магазина и браузерного прогона используется локальный тестовый API.
 
 ```powershell
-$env:NEXT_PUBLIC_DATA_MODE = 'supabase'
 $env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:3132'
 $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'local-test-key'
 npm run build

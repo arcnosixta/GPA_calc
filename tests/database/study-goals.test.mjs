@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -58,6 +59,7 @@ describe("persisted study goals, ownership and conflict-safe PostgreSQL writes",
       await db.exec(await readFile(new URL(name, directory), "utf8"));
     }
     const periods = (await db.query("select id from public.academic_years order by id")).rows;
+    await loadTestCatalog(db);
     year = periods[0].id; otherYear = periods[1].id;
     for (const id of users) await db.query("insert into auth.users(id,email) values($1,$2)", [id, `${id}@example.invalid`]);
     await db.query("update public.user_roles set role='moderator' where user_id=$1", [users[1]]);

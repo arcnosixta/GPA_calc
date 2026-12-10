@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { browser } from "./browser-test-runtime.mjs";
 
-const { calculateLevel } = browser().loadProject(new URL("./experience-level.ts", import.meta.url).pathname);
+const { calculateLevel } = browser().loadProject(fileURLToPath(new URL("./experience-level.ts", import.meta.url)));
 
 test("levels require 500 XP first and a rounded-up 25% greater cost thereafter", () => {
   assert.deepEqual([0,499,500,1124,1125,1906,1907].map((xp) => calculateLevel(xp).level), [0,0,1,1,2,2,3]);

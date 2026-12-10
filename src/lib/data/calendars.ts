@@ -54,7 +54,7 @@ export async function readCalendarTerm({ id, calendar_id }: CalendarTermIdentity
 export async function saveCalendarMetadata(id: string, fields: CalendarMetadata) {
   const scope = fields.scope.trim();
   if (!scope || scope.length > 240) invalid("Укажите область применения длиной до 240 символов.");
-  if (!["official", "demo", "local"].includes(fields.status)) invalid("Выберите статус календаря.");
+  if (!["official", "local"].includes(fields.status)) invalid("Выберите статус календаря.");
   if (fields.status === "official" && !fields.source_id) invalid("Для официального календаря выберите источник.");
   const { client } = await requireUser();
   const result = await client.from("academic_calendars").update({ scope, source_id: fields.source_id || null, status: fields.status })

@@ -17,7 +17,7 @@ try {
   await query("insert into public.moderator_groups(moderator_id,group_id) values ($1,'is-24-1')", [users[2]]);
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(appPort)], {
     cwd: process.cwd(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NEXT_PUBLIC_DATA_MODE: "supabase", NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
   });
   next.stdout.on("data", (chunk) => { serverOutput += chunk; });
   next.stderr.on("data", (chunk) => { serverOutput += chunk; });

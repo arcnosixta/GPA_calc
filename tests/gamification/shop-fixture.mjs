@@ -1,4 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 
 export const users = [
   "71000000-0000-4000-8000-000000000001",
@@ -23,9 +24,13 @@ export async function applyFixture(db, { beforeShop } = {}) {
     grant execute on function auth.uid() to anon, authenticated, service_role;
   `);
   for (const name of (await readdir(migrationDirectory)).filter((name) => name.endsWith(".sql")).sort()) {
-    if (name === shopMigration) await beforeShop?.(db);
+    if (name === shopMigration) {
+      await loadTestCatalog(db);
+      await beforeShop?.(db);
+    }
     await db.query(await readFile(new URL(name, migrationDirectory), "utf8"));
   }
+  await loadTestCatalog(db);
 }
 
 export async function addUsers(db) {

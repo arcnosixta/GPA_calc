@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -48,6 +49,7 @@ before(async () => {
     await db.exec(await readFile(new URL(file, directory), "utf8"));
   }
   for (const id of [student, other, admin]) await db.query("insert into auth.users(id) values ($1)", [id]);
+  await loadTestCatalog(db);
   await db.query("update public.user_roles set role='admin' where user_id=$1", [admin]);
   await db.exec(`update public.subjects set credits=case id
     when 'aiu-vtipo-frontend-backend' then 5 when 'aiu-vtipo-java' then 3

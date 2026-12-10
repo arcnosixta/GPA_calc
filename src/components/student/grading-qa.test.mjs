@@ -3,10 +3,6 @@ import { test } from "node:test";
 import { browser } from "../../lib/browser-test-runtime.mjs";
 
 const studentPath = "src/components/student/";
-const progressKey = "scholarpath.student-progress.v1";
-const email = "grading-qa@example.com";
-const subject = { id: "math", code: "MAT 201", title: "Математика", credits: 3, semester: 3, groupId: "is-24-1", grade: null };
-const secondSubject = { ...subject, id: "programming", code: "CS 201", title: "Программирование", credits: 2, grade: "B" };
 const emptyScores = { rk1: null, rk2: null, exam: null };
 
 // Приказ № 595, приложение 1 к Типовым правилам деятельности ОВПО.
@@ -25,25 +21,6 @@ const officialScale = [
   ["FX", 25, 49, 0.5],
   ["F", 0, 24, 0],
 ];
-
-function gradingFixture({ grade = null, assessment, additionalSubjects = [] } = {}) {
-  const profile = { firstName: "Демо", lastName: "Оценивание", universityId: "central", groupId: "is-24-1" };
-  const progress = {
-    subjects: [{ ...subject, grade }, ...additionalSubjects],
-    forecast: {},
-    assessments: assessment ? { [subject.id]: assessment } : {},
-  };
-  const data = new Map([
-    ["scholarpath.demo-session.v2", JSON.stringify({ active: { email, role: "student" }, profiles: { [email]: profile } })],
-    [progressKey, JSON.stringify({ [email]: progress })],
-  ]);
-  const runtime = browser(data);
-  const { usePersonalPlan: readPlan } = runtime.loadProject(studentPath + "personal-plan.ts");
-  const { calculateGpa } = runtime.loadProject(studentPath + "integration-adapter.ts");
-  const savedScores = () => JSON.parse(data.get(progressKey))[email].assessments[subject.id];
-  const reloadPlan = () => browser(data).loadProject(studentPath + "personal-plan.ts").usePersonalPlan();
-  return { readPlan, reloadPlan, calculateGpa, savedScores };
-}
 
 test("границы, баллы и зачёт кредитов соответствуют опубликованной шкале", () => {
   const { gradeFromScore, gradeOptions, gradePoints, earnsCredits } = browser().loadProject(studentPath + "integration-adapter.ts");
@@ -93,55 +70,6 @@ test("итог появляется только с тремя допустим�
       assert.equal(calculateAssessmentResult({ ...scores, [field]: invalid }), null, `${field}: ${invalid}`);
     }
   }
-});
-
-test("сохранённые оценки без баллов РК и экзамена остаются доступными", () => {
-  const rawGrade = gradingFixture({ grade: "A" });
-  const oldFinalScore = gradingFixture({ assessment: { ...emptyScores, finalScore: 91 } });
-
-  assert.equal(rawGrade.readPlan().subjects[0].grade, "A");
-  assert.equal(oldFinalScore.reloadPlan().subjects[0].grade, "A−");
-  rawGrade.readPlan().setAssessment(subject.id, emptyScores);
-  oldFinalScore.readPlan().setAssessment(subject.id, emptyScores);
-  assert.equal(rawGrade.reloadPlan().subjects[0].grade, "A");
-  assert.equal(oldFinalScore.reloadPlan().subjects[0].grade, "A−");
-});
-
-test("сохранённые компоненты имеют приоритет над прежней оценкой и баллом ведомости", () => {
-  const lowScores = { rk1: 0, rk2: 0, exam: 30, finalScore: 96 };
-  const full = gradingFixture({ grade: "A", assessment: lowScores, additionalSubjects: [secondSubject] });
-  const partial = gradingFixture({ grade: "A", assessment: { ...lowScores, rk2: null } });
-
-  assert.equal(full.readPlan().subjects[0].grade, "F");
-  assert.equal(full.calculateGpa(full.reloadPlan().subjects), 1.2);
-  assert.equal(partial.readPlan().subjects[0].grade, null);
-  assert.equal(partial.calculateGpa(partial.reloadPlan().subjects), null);
-});
-
-test("GPA пересчитывается после сохранения, повторного чтения и очистки баллов", () => {
-  const { readPlan, reloadPlan, calculateGpa, savedScores } = gradingFixture({
-    grade: "A",
-    assessment: { ...emptyScores, finalScore: 96 },
-    additionalSubjects: [secondSubject],
-  });
-  const complete = { rk1: 4.1, rk2: 66.1, exam: 8.6 };
-  const partial = { ...complete, exam: null };
-  const checkAfterReload = (grade, gpa) => {
-    const { subjects } = reloadPlan();
-    assert.equal(subjects[0].grade, grade);
-    assert.equal(calculateGpa(subjects), gpa);
-  };
-
-  readPlan().setAssessment(subject.id, complete);
-  assert.deepEqual(savedScores(), complete);
-  checkAfterReload("FX", 1.5);
-
-  readPlan().setAssessment(subject.id, partial);
-  assert.deepEqual(savedScores(), partial);
-  checkAfterReload(null, 3);
-
-  readPlan().setAssessment(subject.id, emptyScores);
-  checkAfterReload(null, 3);
 });
 
 test("практика и СРСП дают РК без промежуточного округления", () => {

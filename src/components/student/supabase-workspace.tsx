@@ -127,7 +127,7 @@ export function SupabaseWorkspace({ children, goalRepository = studyGoalReposito
     </>;
 
   const group = state?.catalog.groups.find((item) => item.id === state.account.profile.group_id);
-  return <div ref={surface}>{!state ? <main id="main-content" className="mx-auto max-w-lg space-y-6 p-6">{content}</main> : <WorkspaceShell role={state.account.role} mode="supabase" groupName={group?.name}
+  return <div ref={surface}>{!state ? <main id="main-content" className="mx-auto max-w-lg space-y-6 p-6">{content}</main> : <WorkspaceShell role={state.account.role} groupName={group?.name}
     profile={{ firstName: state.account.profile.first_name, lastName: state.account.profile.last_name }}>
     <div className="min-w-0 space-y-6">{content}</div>
   </WorkspaceShell>}</div>;

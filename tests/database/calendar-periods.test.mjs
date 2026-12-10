@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -94,6 +95,7 @@ describe("calendar period migration, legacy bridge and role-scoped API", { concu
         originalMetadata = await readMetadata();
       }
       await db.exec(await readFile(new URL(file, migrations), "utf8"));
+      if (file.endsWith("_scholarpath_catalog_seed.sql")) await loadTestCatalog(db);
     }
     assert.ok(originalMetadata, "calendar migration was applied after legacy fixture creation");
   });
@@ -117,7 +119,7 @@ describe("calendar period migration, legacy bridge and role-scoped API", { concu
       ({ term_id, kind, range_kind, starts_on, ends_on, start_week, end_week })));
     assert.deepEqual((await db.query(
       "select count(*)::int as count from public.calendar_periods p join public.calendar_terms t on t.id=p.term_id " +
-      "join public.academic_calendars c on c.id=t.calendar_id where c.status='demo' and c.university_id='central'",
+      "join public.academic_calendars c on c.id=t.calendar_id where c.status='local' and c.university_id='central'",
     )).rows, [{ count: 4 }]);
     assert.deepEqual((await db.query(
       "select count(*)::int as count from public.academic_calendars where university_id='aiu'",

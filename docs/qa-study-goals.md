@@ -6,7 +6,7 @@
 
 Личные цели предмета и семестра загружаются, сохраняются, изменяются и удаляются через реальный адаптер `StudyGoalRepository`. Подключены `/subjects/[id]`, `/dashboard`, `/progress` и ветка `/progress/goals` в `WorkspaceContent`. Сценарий будущих недель остаётся временным; сохранение цели не записывает оценки, кредиты, прогноз, coin или XP.
 
-В Supabase-режиме конкретный репозиторий подключён в клиентском `SupabaseWorkspace`: несохранённый путь больше не используется. Панель зависит от общего интерфейса через props; самостоятельный демонстрационный UI без репозитория по-прежнему явно помечен как черновик. `localStorage` для целей не используется.
+В Supabase-режиме конкретный репозиторий подключён в клиентском `SupabaseWorkspace`: несохранённый путь больше не используется. Панель зависит от общего интерфейса через props; изолированный тестовый стенд проверяет работу с отдельным репозиторием. `localStorage` для целей не используется.
 
 После записи выполняется чтение из БД. При сетевом отказе или потерянном ответе нет ложного подтверждения. При изменении цели другим окном редактор просит перечитать данные; SQL дополнительно проверяет `id` и исходный `updatedAt`. Повтор одинакового сохранения не создаёт дубликат. Удаление отсутствующей записи сообщает об ошибке, а не об успехе. Поздние ответы прежнего аккаунта/контекста игнорируются.
 
@@ -18,7 +18,7 @@
 - `src/components/student/use-persisted-study-goals.ts` и `.test.mjs` — состояние загрузки и изменений, отмена, конфликт редактора.
 - `src/components/student/study-goal-panel.tsx`, `supabase-workspace.tsx` — минимальное подключение хука и адаптера.
 - `tests/database/study-goals-browser-check.mjs`, `study-goals-browser-transport.mjs` — реальные страницы с локальной мигрированной SQL-базой.
-- `src/components/student/study-goal-browser-check.mjs` — прежняя проверка UI адаптирована к постоянному хранению; проверки пяти статусов и отдельного демонстрационного репозитория сохранены.
+- `src/components/student/study-goal-browser-check.mjs` — прежняя проверка UI адаптирована к постоянному хранению; проверки пяти статусов и отдельного тестового репозитория сохранены.
 - `docs/qa-study-goals.md` — этот handoff.
 
 Таблицы: `subject_goals` и `semester_goals`. Предмет связан с личным UUID `student_subjects.id` и владельцем составным FK; семестр — с владельцем, `academic_years.id` (text) и `semesters.number`. Уникальные ключи исключают повторные цели одной области. Время задаётся сервером; владелец, область и идентификатор неизменяемы. Все роли, включая администратора, видят только свои цели.
@@ -36,7 +36,7 @@
 | `node --test tests/database/study-goals.test.mjs` | 12/12, настоящие SQL `SET ROLE` и `auth.uid()` в PGlite |
 | `node --test src/lib/data/study-goals.test.mjs src/components/student/use-persisted-study-goals.test.mjs src/components/student/study-goal-ui.test.mjs src/lib/study-goals.test.mjs src/lib/learning-analytics.test.mjs` | 54/54: адаптер, хук, UI, математика и регрессии прогноза |
 | `node tests/database/study-goals-browser-check.mjs` | PASS: 4 аккаунта, 3 роли, 4 маршрута, 320/360 px и клавиатура |
-| `node src/components/student/study-goal-browser-check.mjs` | PASS: пять статусов, ввод, контексты, факты, демонстрационный репозиторий, ошибки/повтор/поздний ответ |
+| `node src/components/student/study-goal-browser-check.mjs` | PASS: пять статусов, ввод, контексты, факты, тестовый репозиторий, ошибки/повтор/поздний ответ |
 | `npm run lint` | PASS |
 | `npm run build` | PASS: и сборка Supabase для локальной проверки, и обычная заключительная сборка без тестовых переменных окружения |
 

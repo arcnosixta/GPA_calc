@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -54,6 +55,7 @@ before(async () => {
     await db.exec(sql);
   }
   assert.ok(migration, "AIU draft-credit migration exists");
+  await loadTestCatalog(db);
   for (const id of [student, moderator, admin]) await db.query("insert into auth.users(id) values ($1)", [id]);
   await db.query("update public.user_roles set role = 'admin' where user_id = $1", [admin]);
   await db.query("update public.user_roles set role = 'moderator' where user_id = $1", [moderator]);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -41,6 +42,7 @@ describe("historical sixteen-week learning migration before the fifteen-week mod
     const target = names.find((name) => name.endsWith("_sixteen_week_academic_years.sql"));
     assert.ok(target);
     for (const name of names.filter((name) => name < target)) await db.exec(await readFile(new URL(name, directory), "utf8"));
+    await loadTestCatalog(db);
     period = (await db.query("select * from private.weekly_ranking_calendar(statement_timestamp())")).rows[0];
     semester = period.term === 1 ? 5 : 6;
     for (const id of users) await db.query("insert into auth.users(id,email) values($1,$2)", [id, `${id}@example.invalid`]);

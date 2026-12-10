@@ -10,7 +10,7 @@
 
 На сервере `getCurrentAccount()` из `@/lib/supabase/account` возвращает `{ user, role, profile } | null` после проверки пользователя. Клиентский экран использует предназначенный `GET /api/backend/account` либо данные серверного компонента. Изучи фактическую форму ответа. Техническая проверка схемы находится в `GET /api/backend/health`.
 
-Два значения основы — `NEXT_PUBLIC_SUPABASE_URL` и `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Приложение использует publishable key и RLS вошедшего пользователя. Общую границу demo/Supabase-режима и `NEXT_PUBLIC_DATA_MODE=supabase` подключают Акылбек и Курал после приёмки Auth, профиля и студенческого пути. Подготовь data-репозитории для этого режима. Текущий demo-каталог продолжает работать до явного переключения.
+Подключение использует `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, publishable key и RLS вошедшего пользователя. Каталог читается через общие data-репозитории.
 
 ## Подключи сценарии управления
 

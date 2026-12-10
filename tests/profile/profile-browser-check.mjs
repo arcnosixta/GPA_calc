@@ -19,7 +19,7 @@ const gif = await sharp(pixels, { raw: { width: 32, height: 64, channels: 3, pag
 try {
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", mode === "production" ? "start" : "dev", "--hostname", "127.0.0.1", "--port", "3142"], {
     cwd: process.cwd(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NEXT_PUBLIC_DATA_MODE: "supabase", NEXT_PUBLIC_SUPABASE_URL: api,
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key", SUPABASE_SERVICE_ROLE_KEY: "fixture-service-role" },
   });
   next.stdout.on("data", (chunk) => { serverOutput += chunk; });

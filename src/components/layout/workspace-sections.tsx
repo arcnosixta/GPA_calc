@@ -1,11 +1,11 @@
 import Link from "next/link";
-import type { DemoRole } from "@/lib/demo-session";
+import type { AppRole } from "@/lib/database";
 import { canOpenWorkspaceRoute, catalogRoutes, siteRoutes } from "@/lib/site-routes";
 
 const linkStyles = "flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm text-muted transition-colors hover:bg-surface-muted hover:text-foreground";
 
 export function WorkspaceSections({ role, pathname, onNavigate }: {
-  role: DemoRole;
+  role: AppRole;
   pathname: string;
   onNavigate: () => void;
 }) {

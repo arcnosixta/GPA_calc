@@ -112,7 +112,7 @@ export async function saveForecast(id: string, grade: LetterGrade | null) {
 export async function readCalendars(universityId: string, academicYear: string) {
   validateYear(academicYear);
   const client = createBrowserSupabaseClient() as SupabaseClient<CalendarDatabase>;
-  const calendars = await client.from("academic_calendars").select("*").eq("university_id", universityId).eq("academic_year", academicYear);
+  const calendars = await client.from("academic_calendars").select("*").eq("university_id", universityId).eq("academic_year", academicYear).in("status", ["official", "local"]);
   if (calendars.error) throw calendars.error;
   if (!calendars.data.length) return { calendars: [], terms: [], sources: [] };
   const calendarIds = calendars.data.map((item) => item.id);

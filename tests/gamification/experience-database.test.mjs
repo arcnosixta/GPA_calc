@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, test as nodeTest } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { addUsers, migrationDirectory, pendingFinalRound, shopMigration, users, wallet } from "./shop-fixture.mjs";
@@ -23,7 +24,10 @@ async function applyHistoricalFixture(adapter, { beforeShop }) {
   const historicalEnd = names.find((name) => name.endsWith("_gpa_experience.sql") && !name.endsWith("_weekly_gpa_experience.sql"));
   assert.ok(historicalEnd, "The original final-GPA XP migration must remain covered");
   for (const name of names.filter((name) => name <= historicalEnd)) {
-    if (name === shopMigration) await beforeShop(adapter);
+    if (name === shopMigration) {
+      await loadTestCatalog(adapter);
+      await beforeShop(adapter);
+    }
     await adapter.query(await readFile(new URL(name, migrationDirectory), "utf8"));
   }
   assert.equal((await adapter.query("select to_regprocedure('public.weekly_gamification_home(text,integer,integer)') as weekly_rpc")).rows[0].weekly_rpc, null,

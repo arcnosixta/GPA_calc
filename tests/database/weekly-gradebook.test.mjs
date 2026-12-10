@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -58,6 +59,7 @@ describe("historical 14-week model before 16: gradebook SQL and atomic owner-onl
       await db.exec(await readFile(new URL(file, directory), "utf8"));
     }
     for (const id of users) await db.query("insert into auth.users(id,email) values($1,$2)", [id, `${id}@example.com`]);
+    await loadTestCatalog(db);
     await db.query("update public.user_roles set role='admin' where user_id=$1", [users[2]]);
     await db.exec("begin");
     subjectId = await asUser(users[0], async () => {

@@ -34,7 +34,7 @@ export function SupabaseCalendar({ universityId, year }: { universityId: string;
       const terms = state.data?.terms.filter((term) => term.calendar_id === calendar.id) ?? [];
       return <section key={calendar.id} className="space-y-3 border-t border-border pt-4">
         <h3 className="font-semibold">{calendar.scope}</h3>
-        <p className="text-sm">{calendar.status === "official" ? "Официальный календарь" : calendar.status === "demo" ? "Демонстрационный пример из каталога" : "Локальный календарь вуза"}</p>
+        <p className="text-sm">{calendar.status === "official" ? "Официальный календарь" : "Локальный календарь вуза"}</p>
         {Object.entries(calendarSeasonNames).map(([season, title]) => {
           const term = terms.find((item) => item.season === season);
           return <div key={season} className="space-y-1 text-sm">

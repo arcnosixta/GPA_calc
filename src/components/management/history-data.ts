@@ -12,8 +12,6 @@ type HistoryRecord = {
   grade: Grade | null;
 };
 
-// Снимки учебных записей. Каталог не является источником старых оценок и кредитов.
-// Это вымышленные примеры для выбранной группы, а не записи других пользователей.
 export type HistorySort = "credits-asc" | "credits-desc" | "grade-asc" | "grade-desc";
 
 export type HistoryQuery = {

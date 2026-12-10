@@ -54,7 +54,7 @@ export default function Page() {
   const before = await facts();
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "3162"], {
     cwd: process.cwd(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NEXT_PUBLIC_DATA_MODE: "supabase", NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: api, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
   });
   next.stdout.on("data", (chunk) => { output += chunk; }); next.stderr.on("data", (chunk) => { output += chunk; });
   for (let i = 0; i < 120; i++) {

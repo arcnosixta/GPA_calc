@@ -87,7 +87,6 @@ Production-прогон прошёл: подтверждение и покупк
 Для проверки production-сборки в отдельном терминале:
 
 ```powershell
-$env:NEXT_PUBLIC_DATA_MODE='supabase'
 $env:NEXT_PUBLIC_SUPABASE_URL='http://127.0.0.1:3132'
 $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY='local-test-key'
 npm run build

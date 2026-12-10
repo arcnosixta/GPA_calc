@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
+import { loadTestCatalog } from "../fixtures/catalog.mjs";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { browser } from "../../src/lib/browser-test-runtime.mjs";
@@ -58,6 +59,7 @@ describe("assessment practice and SRSP additive migration", { concurrency: false
     const migration = names.find((name) => name.endsWith("_assessment_components.sql"));
     assert.ok(migration);
     for (const name of names.filter((name) => name < migration)) await db.exec(await readFile(new URL(name, directory), "utf8"));
+    await loadTestCatalog(db);
     for (const id of [student, other, admin]) await db.query("insert into auth.users(id,email) values ($1,$2)", [id, `${id}@example.com`]);
     await db.query("update public.user_roles set role='admin' where user_id=$1", [admin]);
     await db.exec("begin");

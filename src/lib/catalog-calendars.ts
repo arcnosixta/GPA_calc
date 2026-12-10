@@ -12,26 +12,6 @@ export type CalendarTerm = {
   session?: CalendarRange;
 };
 
-export type CatalogAcademicCalendar = {
-  id: string;
-  universityId: string;
-  academicYear: string;
-  scope: string;
-  status: "official" | "demo" | "local";
-  sourceId: string | null;
-  terms: CalendarTerm[];
-};
-
-export type AcademicSource = {
-  id: string;
-  title: string;
-  url: string;
-  checkedAt: string;
-  academicYear: string;
-  scope: string;
-  note?: string;
-};
-
 function isDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00Z");
@@ -83,20 +63,6 @@ export function validateCalendarTerms(terms: CalendarTerm[]): string | null {
     if (error) return error;
   }
   return null;
-}
-
-export function isCatalogAcademicCalendar(value: unknown): value is CatalogAcademicCalendar {
-  if (!value || typeof value !== "object") return false;
-  const calendar = value as CatalogAcademicCalendar;
-  if (typeof calendar.id !== "string" || !calendar.id.trim() ||
-      typeof calendar.universityId !== "string" || !calendar.universityId.trim() ||
-      typeof calendar.scope !== "string" || !calendar.scope.trim() || calendar.scope.length > 240 ||
-      typeof calendar.academicYear !== "string" || !/^\d{4}-\d{4}$/.test(calendar.academicYear) ||
-      !["official", "demo", "local"].includes(calendar.status) ||
-      !(calendar.sourceId === null || (typeof calendar.sourceId === "string" && Boolean(calendar.sourceId.trim())))) return false;
-  const [start, end] = calendar.academicYear.split("-").map(Number);
-  return end === start + 1 && (calendar.status !== "official" || calendar.sourceId !== null) &&
-    validateCalendarTerms(calendar.terms) === null;
 }
 
 export function formatCalendarRange(range: CalendarRange): string {

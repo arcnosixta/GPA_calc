@@ -65,6 +65,7 @@ test("management and student calendar use the same read function and scope", asy
   assert.deepEqual(await calendars.readCalendars("esil", "2026-2027"), { calendars: [saved], terms: [original], sources: [{ id: "source" }] });
   assert.ok(calls[0].steps.some((step) => step[0] === "eq" && step[1] === "university_id" && step[2] === "esil"));
   assert.ok(calls[0].steps.some((step) => step[0] === "eq" && step[1] === "academic_year" && step[2] === "2026-2027"));
+  assert.ok(calls[0].steps.some((step) => step[0] === "in" && step[1] === "status" && step[2].join(",") === "official,local"));
   assert.match(calls.find((call) => call.table === "calendar_terms").steps[0][1], /calendar_periods\(id,term_id,kind,range_kind,starts_on,ends_on,start_week,end_week\)/);
 });
 
@@ -148,6 +149,7 @@ test("calendar metadata saves separately without moving university or academic y
   assert.deepEqual(calls[0].steps[0], ["update", { scope: "Bachelor", status: "official", source_id: "source" }]);
   const invalid = fixture();
   await assert.rejects(invalid.calendars.saveCalendarMetadata("calendar", { ...fields, source_id: null }), /источник/);
+  await assert.rejects(invalid.calendars.saveCalendarMetadata("calendar", { ...fields, status: "example" }), /статус/);
   assert.equal(invalid.calls.length, 0);
 });
 

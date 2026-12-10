@@ -7,7 +7,7 @@ const { selectHistoryRecords } = browser().loadProject("src/components/managemen
 function record(id, grade, credits, overrides = {}) {
   return Object.freeze({
     id,
-    groupId: "demo-group",
+    groupId: "test-group",
     year: "2025–2026",
     semester: 3,
     code: id,

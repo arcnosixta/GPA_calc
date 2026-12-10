@@ -96,7 +96,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 try {
   next = spawn(process.execPath, ["node_modules/next/dist/bin/next", browserMode === "production" ? "start" : "dev", "--hostname", "127.0.0.1", "--port", String(appPort)], {
     cwd: process.cwd(), windowsHide: true,
-    env: { ...process.env, NEXT_PUBLIC_DATA_MODE: "supabase", NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${apiPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
+    env: { ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${apiPort}`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "local-test-key" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   next.stdout.on("data", (chunk) => { serverOutput += chunk; });

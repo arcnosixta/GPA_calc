@@ -30,11 +30,11 @@ test("реестр точно покрывает все созданные ма�
   const urls = routes.map((route) => route.path);
   assert.equal(new Set(urls).size, urls.length);
   assert.deepEqual([...urls].sort(), pagePaths(app).sort());
-  assert.equal(urls.length, 33);
+  assert.equal(urls.length, 34);
   for (const route of routes) {
     assert.ok(route.title && route.summary);
     assert.ok(["kural", "akylbek", "koishyman"].includes(route.owner));
-    if (route !== siteRoutes.subjectDetails) assert.match(route.path, /^\/(?:[a-z-]+(?:\/[a-z-]+)*)?$/);
+    assert.match(route.path, /^\/(?:[a-z-]+(?:\/(?:[a-z-]+|\[[a-zA-Z]+\]))*)?$/);
   }
 });
 
@@ -51,9 +51,9 @@ test("основное меню ведёт в рабочие разделы и �
   const ids = [...workspacePrimaryRoutes, ...catalogRoutes];
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) assert.ok(siteRoutes[id] && !Object.hasOwn(redirectRoutes, id), id);
-  assert.deepEqual(workspacePrimaryRoutes, ["dashboard", "profile", "setup", "subjects", "gamification"]);
+  assert.deepEqual(workspacePrimaryRoutes, ["dashboard", "profile", "subjects", "gamification"]);
   assert.deepEqual(redirectRoutes, {
-    home: "login", competitions: "gamification", challenge: "gamification", achievements: "gamification", leaderboard: "gamification",
+    home: "login", setup: "subjects", competitions: "gamification", challenge: "gamification", achievements: "gamification", leaderboard: "gamification",
   });
 });
 
@@ -95,13 +95,14 @@ test("студенту запрещены служебные страницы д
   }
 });
 
-test("архив, геймификация и чаты сохраняют страницы для всех ролей без учебного профиля", () => {
-  const sharedPages = ["history", "gamification", "chats", "groupChat", "subjectChat"];
+test("архив, геймификация, профили участников и чаты доступны без учебного профиля", () => {
+  const sharedPages = ["history", "gamification", "studentProfile", "chats", "groupChat", "subjectChat"];
   for (const role of ["student", "moderator", "admin"]) {
     for (const profileComplete of [false, true]) {
       for (const id of sharedPages) {
         assert.equal(resolveWorkspaceView(siteRoutes[id].path, role, profileComplete), "page", `${role} ${id}`);
       }
+      assert.equal(resolveWorkspaceView("/students/test-id", role, profileComplete), "page", role);
     }
   }
 });
@@ -139,11 +140,18 @@ test("геймификация доступна сейчас, будущие ч�
 });
 
 const base = process.env.SCHOLARPATH_CHECK_URL;
-test("HTTP: 28 экранов, 5 перенаправлений, рабочие ссылки аккаунта и 404", { skip: !base }, async () => {
+test("HTTP: рабочие экраны, перенаправления, ссылки аккаунта и 404", { skip: !base }, async () => {
   const known = new Set(routes.map((route) => route.path));
+  const dynamic = routes.filter((route) => route.path.includes("["));
+  const isDynamicPath = (path) => dynamic.some((route) => {
+    const segments = path.split("/");
+    const template = route.path.split("/");
+    return segments.length === template.length && template.every((part, index) =>
+      part.startsWith("[") ? Boolean(segments[index]) : part === segments[index]);
+  });
   const linksByPage = new Map();
   await Promise.all(Object.entries(siteRoutes).map(async ([id, route]) => {
-    const routePath = id === "subjectDetails" ? subjectDetailsPath("math") : route.path;
+    const routePath = route.path.replace(/\[[a-zA-Z]+\]/g, "test-id");
     const response = await fetch(new URL(routePath, base), { redirect: "manual" });
     const target = redirectRoutes[id];
     if (target) {
@@ -157,7 +165,7 @@ test("HTTP: 28 экранов, 5 перенаправлений, рабочие 
     for (const match of html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) {
       if (!match[1].startsWith("/") || match[1].startsWith("//")) continue;
       const path = new URL(match[1].replaceAll("&amp;", "&"), base).pathname;
-      assert.ok(known.has(path) || isSubjectDetailsPath(path), routePath + " → неизвестная ссылка " + path);
+      assert.ok(known.has(path) || isDynamicPath(path), routePath + " → неизвестная ссылка " + path);
       links.add(path);
     }
     linksByPage.set(id, links);

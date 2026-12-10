@@ -238,9 +238,17 @@ test("authentication failures and aborted preparation do not send a purchase", a
   assert.equal(calls.length, 0);
 });
 
-test("the closed cosmetic registry has seven assets and refuses prototype or arbitrary resource keys", () => {
+test("the closed cosmetic registry matches the published asset contract and refuses arbitrary keys", () => {
   const { assets } = fixture();
-  assert.equal(Object.keys(assets.cosmeticAssets).length, 7);
+  // Allowed kind/key pairs from the profile_public_customization migration.
+  const published = {
+    frame_mono: "avatar_frame", frame_silver: "avatar_frame", frame_ruby: "avatar_frame",
+    gif_avatar_permission: "gif_avatar_permission", banner_permission: "banner_permission",
+    board_notebook: "profile_board", board_graphite: "profile_board", board_aurora: "profile_board",
+    board_grid: "profile_board", board_paper: "profile_board",
+    chart_line: "profile_chart", chart_bars: "profile_chart", chart_summary: "profile_chart",
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(assets.cosmeticAssets).map(([key, asset]) => [key, asset.kind])), published);
   assert.equal(assets.getCosmeticAsset("frame_mono").kind, "avatar_frame");
   assert.equal(assets.getCosmeticAsset("board_aurora").kind, "profile_board");
   for (const key of ["__proto__", "constructor", "https://bad.example/x", "<style>"])
